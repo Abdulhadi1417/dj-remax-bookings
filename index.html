@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=8" />
+<link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
 <div class="shell">
@@ -105,7 +105,8 @@
     <!-- صفحة المالية -->
     <section id="page-finance" class="page hidden">
       <div class="report-bar">
-        <button type="button" class="btn primary" id="reportBtn">📄 تنزيل التقرير المالي للشهر (PDF)</button>
+        <button type="button" class="btn primary" id="reportBtn">📄 تقرير الشهر (PDF)</button>
+        <button type="button" class="btn" id="yearReportBtn">📊 تقرير السنة (PDF)</button>
       </div>
       <div class="card" id="dueCard">
         <div class="card-head">
@@ -259,22 +260,18 @@
         <label for="bTotal">السعر الإجمالي (ر.س)</label>
         <input id="bTotal" type="text" inputmode="decimal" dir="ltr" required />
       </div>
-      <div class="field">
-        <label for="bDeposit">العربون المدفوع (ر.س)</label>
-        <input id="bDeposit" type="text" inputmode="decimal" dir="ltr" placeholder="0" />
+      <div class="field span-2">
+        <label>الدفعات المستلمة</label>
+        <div class="pay-rows" id="bPayments"></div>
+        <button type="button" class="add-item" id="bAddPayment">+ إضافة دفعة</button>
       </div>
       <div class="field">
-        <label for="bDepositMethod">طريقة دفع العربون</label>
-        <select id="bDepositMethod"></select>
+        <label>المتبقي للدفع</label>
+        <div class="readonly" id="bRemaining">0 ر.س</div>
       </div>
       <div class="field">
         <label for="bRemainingMethod">طريقة دفع المتبقي</label>
         <select id="bRemainingMethod"></select>
-      </div>
-      <div class="field span-2">
-        <label>المتبقي للدفع</label>
-        <div class="readonly" id="bRemaining">0 ر.س</div>
-        <label class="check-line"><input type="checkbox" id="bRemainingPaid" /> تم استلام المبلغ المتبقي</label>
       </div>
       <div class="field span-2">
         <label>حالة الحجز</label>
@@ -347,10 +344,40 @@
       <button type="button" class="btn primary" id="infoEdit">تعديل</button>
       <button type="button" class="btn wa-btn" id="infoWhatsapp">إرسال واتساب</button>
       <button type="button" class="btn" id="infoCopy">نسخ الرسالة</button>
+      <button type="button" class="btn" id="infoPay">إضافة دفعة</button>
       <button type="button" class="btn" id="infoReceipt">سند قبض</button>
       <button type="button" class="btn danger" id="infoDelete">حذف</button>
     </div>
   </div>
+</div>
+
+<!-- تسجيل دفعة سريعة -->
+<div class="overlay hidden" id="paymentModal">
+  <form class="modal small" id="paymentForm">
+    <div class="modal-head">
+      <h3 id="paymentTitle">تسجيل دفعة</h3>
+      <button type="button" class="icon-btn" data-close>×</button>
+    </div>
+    <div class="modal-body form-grid">
+      <p class="muted span-2 pay-hint" id="paymentHint"></p>
+      <div class="field">
+        <label for="pmAmount">المبلغ (ر.س)</label>
+        <input id="pmAmount" type="text" inputmode="decimal" dir="ltr" required />
+      </div>
+      <div class="field">
+        <label for="pmMethod">طريقة الدفع</label>
+        <select id="pmMethod"></select>
+      </div>
+      <div class="field span-2">
+        <label for="pmDate">تاريخ الاستلام</label>
+        <input id="pmDate" type="date" required />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="submit" class="btn primary">تسجيل الدفعة</button>
+      <button type="button" class="btn ghost" data-close>إلغاء</button>
+    </div>
+  </form>
 </div>
 
 <!-- نافذة التأكيد -->
@@ -392,6 +419,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

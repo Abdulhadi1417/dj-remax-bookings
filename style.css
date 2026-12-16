@@ -478,3 +478,26 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .rc-line { border-bottom: 1px solid #999; min-height: 32px; padding-top: 12px; font-weight: 700; }
   .rc-foot { text-align: center; color: #7a5c2e; font-weight: 700; margin: 22px 0 0; }
 }
+
+/* ---------- الدفعات في نموذج الحجز ---------- */
+.pay-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.pay-row {
+  display: grid; grid-template-columns: 70px 1fr 1fr 1fr 36px; gap: 6px; align-items: center;
+  padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+}
+.pay-row input, .pay-row select { min-width: 0; width: 100%; }
+.pay-label { font-weight: 800; font-size: 13px; color: var(--primary); }
+.pay-row .icon-btn { width: 36px; height: 36px; color: var(--danger); }
+.readonly.paid { color: var(--confirmed); }
+.pay-hint { margin: 0; font-size: 13px; }
+.report-bar { gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .pay-row { grid-template-columns: 1fr 1fr 36px; }
+  .pay-label { grid-column: 1 / -1; }
+  .pay-row [data-pmethod] { grid-column: 1 / 3; grid-row: 3; }
+}
+@media print {
+  .r-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .r-cols h2 { margin-top: 14px; }
+  .r-cols > div { break-inside: avoid; page-break-inside: avoid; }
+}

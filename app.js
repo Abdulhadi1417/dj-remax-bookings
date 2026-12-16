@@ -111,9 +111,20 @@
   const monthPrefix = (y, m) => `${y}-${pad(m + 1)}`;
   const num = (v) => Number(toEnDigits(v).replace(/[,٬\s]/g, "")) || 0;
   const money = (v) => `${num(v).toLocaleString("en-US", { maximumFractionDigits: 2 })} ر.س`;
-  // المدفوع: العربون، أو المبلغ كامل إذا تم استلام المتبقي
-  const paidOf = (b) => (b.remainingPaid ? num(b.total) : num(b.deposit));
+  // الدفعات: [{ id, date, amount, method }]. الحجوزات القديمة فيها deposit و remainingPaid بس
+  function paymentsOf(b) {
+    if (Array.isArray(b.payments)) return b.payments;
+    const list = [];
+    const created = (b.createdAt || "").slice(0, 10); // تاريخ العربون غير معروف في النسخ القديمة
+    if (num(b.deposit) > 0) list.push({ id: "dep", date: created, amount: num(b.deposit), method: b.depositMethod || "" });
+    const rest = num(b.total) - num(b.deposit);
+    if (b.remainingPaid && rest > 0) list.push({ id: "rem", date: "", amount: rest, method: b.remainingMethod || "" });
+    return list;
+  }
+  const paymentLabel = (i) => (i === 0 ? "العربون" : `دفعة ${i + 1}`);
+  const paidOf = (b) => paymentsOf(b).reduce((s, p) => s + num(p.amount), 0);
   const remainingOf = (b) => num(b.total) - paidOf(b);
+  const isFullyPaid = (b) => num(b.total) > 0 && remainingOf(b) <= 0;
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -419,13 +430,67 @@
   const isNoExtras = (x) => !x || x.startsWith("بدون");
   const withMethod = (amount, method) => (method ? `${money(amount)} (${method})` : money(amount));
 
-  function updateRemaining() {
-    const rem = num($("bTotal").value) - num($("bDeposit").value);
-    $("bRemaining").textContent = $("bRemainingPaid").checked && rem > 0 ? `${money(rem)} — تم الاستلام ✓` : money(rem);
+  // ---------- الدفعات في نموذج الحجز ----------
+  function paymentRow(p, i) {
+    const methods = [...state.settings.paymentMethods];
+    if (p.method && !methods.includes(p.method)) methods.push(p.method);
+    return `<div class="pay-row" data-pid="${esc(p.id || "")}">
+      <span class="pay-label">${paymentLabel(i)}</span>
+      <input type="date" data-pdate value="${esc(p.date || "")}" aria-label="تاريخ الدفعة" />
+      <input type="text" data-pamount inputmode="decimal" dir="ltr" placeholder="المبلغ" value="${esc(p.amount === "" ? "" : p.amount)}" aria-label="مبلغ الدفعة" />
+      <select data-pmethod aria-label="طريقة الدفع"><option value="">— طريقة الدفع —</option>${methods
+        .map((m) => `<option${m === p.method ? " selected" : ""}>${esc(m)}</option>`)
+        .join("")}</select>
+      <button type="button" class="icon-btn" data-premove title="حذف الدفعة">×</button>
+    </div>`;
   }
-  $("bRemainingPaid").addEventListener("change", updateRemaining);
+
+  function renderPaymentRows(list) {
+    $("bPayments").innerHTML = list.map(paymentRow).join("");
+    updateRemaining();
+  }
+
+  // الدفعات المكتوبة في النموذج (نتجاهل الصفوف الفاضية)
+  function readPaymentRows() {
+    return [...document.querySelectorAll("#bPayments .pay-row")]
+      .map((row) => ({
+        id: row.dataset.pid && !["dep", "rem"].includes(row.dataset.pid) ? row.dataset.pid : uid(),
+        date: row.querySelector("[data-pdate]").value,
+        amount: num(row.querySelector("[data-pamount]").value),
+        method: row.querySelector("[data-pmethod]").value,
+      }))
+      .filter((p) => p.amount > 0);
+  }
+
+  function relabelPayments() {
+    document.querySelectorAll("#bPayments .pay-label").forEach((el, i) => (el.textContent = paymentLabel(i)));
+  }
+
+  $("bAddPayment").addEventListener("click", () => {
+    const i = document.querySelectorAll("#bPayments .pay-row").length;
+    const rem = Math.max(0, num($("bTotal").value) - readPaymentRows().reduce((s, p) => s + p.amount, 0));
+    $("bPayments").insertAdjacentHTML(
+      "beforeend",
+      paymentRow({ date: todayStr(), amount: i && rem ? rem : "", method: $("bRemainingMethod").value }, i)
+    );
+    updateRemaining();
+    $("bPayments").lastElementChild.querySelector("[data-pamount]").focus();
+  });
+  $("bPayments").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-premove]")) return;
+    e.target.closest(".pay-row").remove();
+    relabelPayments();
+    updateRemaining();
+  });
+  $("bPayments").addEventListener("input", updateRemaining);
+
+  function updateRemaining() {
+    const total = num($("bTotal").value);
+    const rem = total - readPaymentRows().reduce((s, p) => s + p.amount, 0);
+    $("bRemaining").textContent = total > 0 && rem <= 0 ? (rem < 0 ? `${money(rem)} ⚠️` : "تم السداد ✓") : money(rem);
+    $("bRemaining").classList.toggle("paid", total > 0 && rem === 0);
+  }
   $("bTotal").addEventListener("input", updateRemaining);
-  $("bDeposit").addEventListener("input", updateRemaining);
 
   // صفوف الفترات في نموذج الحجز: كل فترة لها مربع اختيار ووقت من/إلى
   function renderPeriodRows(b) {
@@ -475,7 +540,6 @@
     fillSelect("bEventType", s.eventTypes, b ? b.eventType : "");
     fillSelect("bService", s.serviceTypes, b ? b.service || "" : s.serviceTypes[0] || "");
     fillSelect("bExtras", s.extras, b ? b.extras || "" : s.extras[0] || "");
-    fillSelect("bDepositMethod", s.paymentMethods, b ? b.depositMethod || "" : "");
     fillSelect("bRemainingMethod", s.paymentMethods, b ? b.remainingMethod || "" : "");
     $("bookingModalTitle").textContent = b ? "تعديل الحجز" : `حجز جديد — ${formatDateLong(date)}`;
     $("bId").value = b ? b.id : "";
@@ -483,8 +547,7 @@
     $("bName").value = b ? b.name : "";
     $("bPhone").value = b ? b.phone : "";
     $("bTotal").value = b ? b.total : "";
-    $("bDeposit").value = b ? b.deposit : "";
-    $("bRemainingPaid").checked = Boolean(b && b.remainingPaid);
+    renderPaymentRows(b ? paymentsOf(b) : [{ date: todayStr(), amount: "", method: "" }]);
     $("bVenue").value = b ? b.venue || "" : "";
     $("bPackage").value = b ? b.package || "" : "";
     renderPeriodRows(b);
@@ -542,9 +605,10 @@
   $("bookingForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const total = num($("bTotal").value);
-    const deposit = num($("bDeposit").value);
-    if (deposit > total) {
-      toast("العربون أكبر من السعر الإجمالي");
+    const payments = readPaymentRows(); // بترتيب الإدخال: أول دفعة هي العربون
+    const paid = payments.reduce((s, p) => s + p.amount, 0);
+    if (paid > total) {
+      toast("مجموع الدفعات أكبر من السعر الإجمالي");
       return;
     }
     const id = $("bId").value;
@@ -556,13 +620,14 @@
       name: $("bName").value.trim(),
       phone: toEnDigits($("bPhone").value.trim()),
       total,
-      deposit,
-      remainingPaid: $("bRemainingPaid").checked && total - deposit > 0,
+      payments,
+      // للتوافق مع النسخ القديمة: أول دفعة = العربون
+      deposit: payments[0]?.amount || 0,
+      depositMethod: payments[0]?.method || "",
       status: document.querySelector('input[name="bStatus"]:checked').value,
       eventType: $("bEventType").value,
       service: $("bService").value,
       extras: $("bExtras").value,
-      depositMethod: $("bDepositMethod").value,
       remainingMethod: $("bRemainingMethod").value,
       venue: $("bVenue").value.trim(),
       package: $("bPackage").value.trim(),
@@ -575,7 +640,10 @@
     };
     const conflicts = findConflicts(booking);
     if (conflicts.length && !(await askConfirm(conflictMessage(conflicts), "حفظ على أي حال"))) return;
-    if (existing) Object.assign(existing, booking);
+    if (existing) {
+      Object.assign(existing, booking);
+      delete existing.remainingPaid; // الحقل القديم، صار مكانه payments
+    }
     else state.bookings.push(booking);
     persistBookings();
     sync(() => cloud.upsert("bookings", booking));
@@ -632,11 +700,19 @@
       ["وصف الباقة", b.package ? esc(b.package).replace(/\n/g, "<br>") : "—"],
       ["الحالة", `<span class="tag ${b.status}">${STATUS_LABELS[b.status]}</span>`],
       ["السعر الإجمالي", money(b.total)],
-      ["العربون المدفوع", esc(withMethod(b.deposit, b.depositMethod))],
+      [
+        "الدفعات",
+        paymentsOf(b).length
+          ? paymentsOf(b)
+              .map((p, i) => `${paymentLabel(i)}: ${esc(withMethod(p.amount, p.method))}${p.date ? ` <span class="muted">— ${p.date}</span>` : ""}`)
+              .join("<br>")
+          : "لا توجد دفعات",
+      ],
+      ["إجمالي المدفوع", money(paidOf(b))],
       [
         "المتبقي للدفع",
-        b.remainingPaid
-          ? `<span class="pos">تم الاستلام ✓ ${esc(withMethod(num(b.total) - num(b.deposit), b.remainingMethod))}</span>`
+        isFullyPaid(b)
+          ? `<span class="pos">تم السداد ✓</span>`
           : `<span class="${remainingOf(b) > 0 ? "neg" : "pos"}">${esc(withMethod(remainingOf(b), b.remainingMethod))}</span>`,
       ],
     ];
@@ -655,6 +731,11 @@
   });
   $("infoCopy").addEventListener("click", () => copyMessage(activeBooking()));
   $("infoReceipt").addEventListener("click", () => printReceipt(activeBooking()));
+  $("infoPay").addEventListener("click", () => {
+    const b = activeBooking();
+    if (b && remainingOf(b) <= 0) toast("الحجز مدفوع بالكامل ✓");
+    else if (b) openPaymentForm(b.id);
+  });
   $("infoWhatsapp").addEventListener("click", () => sendWhatsapp(activeBooking()));
   $("infoDelete").addEventListener("click", async () => {
     const b = activeBooking();
@@ -686,6 +767,16 @@
     return `⏰ الفترات:\n${list.map((p) => `▫️ ${periodText(p)}`).join("\n")}`;
   }
 
+  function paymentsLines(b) {
+    const pays = paymentsOf(b);
+    if (pays.length <= 1) return `💵 العربون المدفوع: ${withMethod(pays[0]?.amount || 0, pays[0]?.method)}`;
+    return [
+      "💵 الدفعات المستلمة:",
+      ...pays.map((p, i) => `▫️ ${paymentLabel(i)}: ${withMethod(p.amount, p.method)}`),
+      `💵 إجمالي المدفوع: ${money(paidOf(b))}`,
+    ].join("\n");
+  }
+
   function buildMessage(b) {
     const s = state.settings;
     const line = "━━━━━━━━━━━━";
@@ -704,10 +795,8 @@
       `📌 حالة الحجز: ${STATUS_LABELS[b.status]}`,
       line,
       `💰 السعر الإجمالي: ${money(b.total)}`,
-      `💵 العربون المدفوع: ${withMethod(b.deposit, b.depositMethod)}`,
-      b.remainingPaid
-        ? `🧾 المتبقي: تم السداد ✓ (${withMethod(num(b.total) - num(b.deposit), b.remainingMethod)})`
-        : `🧾 المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
+      paymentsLines(b),
+      isFullyPaid(b) ? "🧾 المتبقي: تم السداد ✓" : `🧾 المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
       line,
       s.offeredServices.length ? `🎛️ خدماتنا المتوفرة:\n${s.offeredServices.map((x) => `▫️ ${x}`).join("\n")}` : "",
       s.offeredServices.length ? line : "",
@@ -921,7 +1010,7 @@
           <div class="due-amount">${money(remainingOf(b))}</div>
           <div class="due-actions">
             <button type="button" class="btn small wa-btn" data-due-remind="${b.id}">تذكير واتساب</button>
-            <button type="button" class="btn small" data-due-paid="${b.id}">تم الاستلام</button>
+            <button type="button" class="btn small" data-due-paid="${b.id}">تسجيل دفعة</button>
           </div>
         </div>`;
       })
@@ -953,15 +1042,50 @@
       const b = state.bookings.find((x) => x.id === remindId);
       if (b) openWhatsapp(b, reminderMessage(b));
     }
-    if (paidId) {
-      const b = state.bookings.find((x) => x.id === paidId);
-      if (!b || !(await askConfirm(`تم استلام ${money(remainingOf(b))} من ${b.name}؟`, "تم الاستلام"))) return;
-      b.remainingPaid = true;
-      persistBookings();
-      sync(() => cloud.upsert("bookings", b));
-      toast("تم تسجيل الاستلام ✓");
-      render();
+    if (paidId) openPaymentForm(paidId);
+  });
+
+  // ---------- تسجيل دفعة سريعة ----------
+  let paymentBookingId = null;
+
+  function openPaymentForm(bookingId) {
+    const b = state.bookings.find((x) => x.id === bookingId);
+    if (!b) return;
+    paymentBookingId = bookingId;
+    const n = paymentsOf(b).length;
+    $("paymentTitle").textContent = `تسجيل ${paymentLabel(n)} — ${b.name}`;
+    $("paymentHint").textContent = `قيمة الحجز ${money(b.total)} · المدفوع ${money(paidOf(b))} · المتبقي ${money(remainingOf(b))}`;
+    $("pmAmount").value = remainingOf(b) > 0 ? remainingOf(b) : "";
+    fillSelect("pmMethod", state.settings.paymentMethods, b.remainingMethod || "", "— طريقة الدفع —");
+    $("pmDate").value = todayStr();
+    openModal("paymentModal");
+    setTimeout(() => $("pmAmount").select(), 50);
+  }
+
+  $("paymentForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const b = state.bookings.find((x) => x.id === paymentBookingId);
+    if (!b) return;
+    const amount = num($("pmAmount").value);
+    if (amount <= 0) {
+      toast("اكتب مبلغ الدفعة");
+      return;
     }
+    if (amount > remainingOf(b)) {
+      toast(`المبلغ أكبر من المتبقي (${money(remainingOf(b))})`);
+      return;
+    }
+    const payment = { id: uid(), date: $("pmDate").value || todayStr(), amount, method: $("pmMethod").value };
+    b.payments = [...paymentsOf(b).map((p) => ({ ...p, id: ["dep", "rem"].includes(p.id) ? uid() : p.id })), payment];
+    b.deposit = b.payments[0].amount;
+    b.depositMethod = b.payments[0].method || "";
+    delete b.remainingPaid;
+    persistBookings();
+    sync(() => cloud.upsert("bookings", b));
+    closeModal("paymentModal");
+    toast(isFullyPaid(b) ? "تم تسجيل الدفعة — الحجز مدفوع بالكامل ✓" : `تم تسجيل الدفعة، المتبقي ${money(remainingOf(b))}`);
+    if (!$("infoModal").classList.contains("hidden")) showInfo(b);
+    render();
   });
 
   // ---------- المالية ----------
@@ -1160,6 +1284,96 @@
     }, 50);
   }
 
+  // ---------- التقرير السنوي (PDF) ----------
+  function buildYearReport(year) {
+    const set = state.settings;
+    const title = `التقرير المالي السنوي — ${year}`;
+    const months = MONTHS.map((name, m) => ({ name, ...monthSummary(year, m) }));
+    const sum = (k) => months.reduce((s, x) => s + x[k], 0);
+    const confirmed = months.flatMap((x) => x.confirmed);
+    const expenses = months.flatMap((x) => x.expenses);
+    const t = {
+      count: confirmed.length,
+      revenue: sum("revenue"),
+      collected: sum("collected"),
+      remaining: sum("remaining"),
+      expTotal: sum("expTotal"),
+      net: sum("net"),
+      pending: sum("pendingValue"),
+    };
+    const pct = (v, all) => (all ? `${Math.round((v / all) * 100)}%` : "0%");
+    const groupBy = (items, key, val) => {
+      const g = {};
+      items.forEach((x) => {
+        const k = key(x) || "غير محدد";
+        g[k] = g[k] || { count: 0, value: 0 };
+        g[k].count++;
+        g[k].value += val(x);
+      });
+      return Object.entries(g).sort((a, b) => b[1].value - a[1].value);
+    };
+    const byEvent = groupBy(confirmed, (b) => b.eventType, (b) => num(b.total));
+    const byService = groupBy(confirmed, (b) => b.service, (b) => num(b.total));
+    const byCat = groupBy(expenses, (x) => x.category, (x) => num(x.amount));
+    const byMethod = groupBy(confirmed.flatMap(paymentsOf), (p) => p.method, (p) => num(p.amount));
+    const best = months.reduce((a, b) => (b.net > a.net ? b : a), months[0]);
+    const kpi = (label, value, cls = "") => `<div class="r-kpi ${cls}"><div class="l">${label}</div><div class="v">${value}</div></div>`;
+    const groupTable = (head, rows, total, countLabel) =>
+      rows.length
+        ? `<table><thead><tr><th>${head}</th><th class="n">${countLabel}</th><th class="n">المبلغ</th><th class="n">النسبة</th></tr></thead>
+            <tbody>${rows
+              .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.count}</td><td class="n">${money(v.value)}</td><td class="n">${pct(v.value, total)}</td></tr>`)
+              .join("")}</tbody></table>`
+        : `<p class="r-empty">لا توجد بيانات</p>`;
+    const now = new Date();
+    return {
+      title,
+      html: `<div class="r-head">
+        <div><div class="r-brand">${esc(set.name)}</div><h1>${title}</h1></div>
+        <div class="r-meta">${set.phone ? `<div>${ltrPhone(set.phone)}</div>` : ""}${set.location ? `<div>${esc(set.location)}</div>` : ""}
+          <div>تاريخ الإصدار: ${ymd(now.getFullYear(), now.getMonth(), now.getDate())}</div></div>
+      </div>
+      <div class="r-kpis">
+        ${kpi("الحجوزات المؤكدة", t.count)}
+        ${kpi("إجمالي الإيرادات", money(t.revenue))}
+        ${kpi("المحصّل", money(t.collected))}
+        ${kpi("المتبقي على العملاء", money(t.remaining))}
+        ${kpi("إجمالي المصاريف", money(t.expTotal))}
+        ${kpi("صافي الربح", money(t.net), "net")}
+      </div>
+      <p class="r-note">متوسط قيمة الحجز: ${money(t.count ? t.revenue / t.count : 0)}${
+        best && best.net > 0 ? ` · أفضل شهر: ${best.name} (${money(best.net)})` : ""
+      }${t.pending ? ` · حجوزات غير مؤكدة بقيمة ${money(t.pending)} غير محسوبة` : ""}</p>
+
+      <h2>ملخص الأشهر</h2>
+      <table><thead><tr><th>الشهر</th><th class="n">الحجوزات</th><th class="n">الإيرادات</th><th class="n">المحصّل</th>
+        <th class="n">المتبقي</th><th class="n">المصاريف</th><th class="n">الصافي</th></tr></thead>
+        <tbody>${months
+          .map(
+            (x) => `<tr${x.confirmed.length || x.expTotal ? "" : ' class="r-muted"'}><td>${x.name}</td><td class="n">${x.confirmed.length}</td>
+              <td class="n">${money(x.revenue)}</td><td class="n">${money(x.collected)}</td><td class="n">${money(x.remaining)}</td>
+              <td class="n">${money(x.expTotal)}</td><td class="n">${money(x.net)}</td></tr>`
+          )
+          .join("")}
+          <tr class="r-total"><td>المجموع</td><td class="n">${t.count}</td><td class="n">${money(t.revenue)}</td><td class="n">${money(t.collected)}</td>
+            <td class="n">${money(t.remaining)}</td><td class="n">${money(t.expTotal)}</td><td class="n">${money(t.net)}</td></tr>
+        </tbody></table>
+
+      <div class="r-cols">
+        <div><h2>الحجوزات حسب نوع المناسبة</h2>${groupTable("نوع المناسبة", byEvent, t.revenue, "العدد")}</div>
+        <div><h2>الحجوزات حسب نوع الخدمة</h2>${groupTable("نوع الخدمة", byService, t.revenue, "العدد")}</div>
+        <div><h2>المصاريف حسب التصنيف</h2>${groupTable("التصنيف", byCat, t.expTotal, "العدد")}</div>
+        <div><h2>المحصّل حسب طريقة الدفع</h2>${groupTable("طريقة الدفع", byMethod, t.collected, "الدفعات")}</div>
+      </div>
+      <p class="r-foot">الإيرادات = قيمة الحجوزات المؤكدة حسب شهر المناسبة. الحجوزات غير المؤكدة غير محسوبة.</p>`,
+    };
+  }
+
+  $("yearReportBtn").addEventListener("click", () => {
+    const { title, html } = buildYearReport(state.year);
+    printDoc(`${title.replace(" — ", " ")} - DJ Remax`, html, "report");
+  });
+
   $("reportBtn").addEventListener("click", () => {
     const { title, html } = buildMonthReport(state.year, state.month);
     printDoc(`${title.replace(" — ", " ")} - DJ Remax`, html, "report");
@@ -1210,14 +1424,11 @@
   function buildReceipt(b) {
     const set = state.settings;
     const paid = paidOf(b);
-    const full = Boolean(b.remainingPaid) || paid >= num(b.total);
+    const full = isFullyPaid(b);
+    const pays = paymentsOf(b);
     const now = new Date();
     const issued = ymd(now.getFullYear(), now.getMonth(), now.getDate());
     const no = `${b.date.replace(/-/g, "")}-${String(b.id).slice(-4).toUpperCase()}`;
-    const rest = num(b.total) - num(b.deposit);
-    const payments = [];
-    if (num(b.deposit) > 0) payments.push(["العربون", num(b.deposit), b.depositMethod]);
-    if (b.remainingPaid && rest > 0) payments.push(["المبلغ المتبقي", rest, b.remainingMethod]);
     const row = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : "");
     const html = `<div class="rc">
       <div class="rc-head">
@@ -1228,7 +1439,7 @@
         </div>
         <div class="rc-title">
           <h1>سند قبض</h1>
-          <div class="rc-kind">${full ? "سداد كامل المبلغ" : "دفعة عربون"}</div>
+          <div class="rc-kind">${full ? "سداد كامل المبلغ" : pays.length > 1 ? "دفعات مستلمة" : "دفعة عربون"}</div>
         </div>
         <div class="rc-meta">
           <div><span>رقم السند</span><b dir="ltr">${no}</b></div>
@@ -1253,11 +1464,13 @@
 
       <h2>تفاصيل الدفع</h2>
       <table class="rc-table rc-pay">
-        <tr><th>البند</th><th>طريقة الدفع</th><th class="n">المبلغ</th></tr>
-        ${payments.map(([k, v, m]) => `<tr><td>${k}</td><td>${esc(m) || "—"}</td><td class="n">${money(v)}</td></tr>`).join("")}
-        <tr class="rc-sum"><td colspan="2">إجمالي قيمة الحجز</td><td class="n">${money(b.total)}</td></tr>
-        <tr class="rc-sum"><td colspan="2">إجمالي المدفوع</td><td class="n">${money(paid)}</td></tr>
-        <tr class="rc-sum ${remainingOf(b) > 0 ? "rc-due" : "rc-done"}"><td colspan="2">المتبقي</td>
+        <tr><th>البند</th><th>التاريخ</th><th>طريقة الدفع</th><th class="n">المبلغ</th></tr>
+        ${pays
+          .map((p, i) => `<tr><td>${paymentLabel(i)}</td><td dir="ltr" style="text-align:right">${p.date || "—"}</td><td>${esc(p.method) || "—"}</td><td class="n">${money(p.amount)}</td></tr>`)
+          .join("")}
+        <tr class="rc-sum"><td colspan="3">إجمالي قيمة الحجز</td><td class="n">${money(b.total)}</td></tr>
+        <tr class="rc-sum"><td colspan="3">إجمالي المدفوع</td><td class="n">${money(paid)}</td></tr>
+        <tr class="rc-sum ${remainingOf(b) > 0 ? "rc-due" : "rc-done"}"><td colspan="3">المتبقي</td>
           <td class="n">${remainingOf(b) > 0 ? money(remainingOf(b)) : "تم السداد ✓"}</td></tr>
       </table>
 
