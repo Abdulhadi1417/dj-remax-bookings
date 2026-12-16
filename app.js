@@ -603,6 +603,10 @@
     closeModal("actionsModal");
     sendWhatsapp(activeBooking());
   });
+  $("actReceipt").addEventListener("click", () => {
+    closeModal("actionsModal");
+    printReceipt(activeBooking());
+  });
   $("actCopy").addEventListener("click", () => {
     closeModal("actionsModal");
     copyMessage(activeBooking());
@@ -650,6 +654,7 @@
     openBookingForm(state.activeBookingId);
   });
   $("infoCopy").addEventListener("click", () => copyMessage(activeBooking()));
+  $("infoReceipt").addEventListener("click", () => printReceipt(activeBooking()));
   $("infoWhatsapp").addEventListener("click", () => sendWhatsapp(activeBooking()));
   $("infoDelete").addEventListener("click", async () => {
     const b = activeBooking();
@@ -1138,12 +1143,12 @@
     };
   }
 
-  $("reportBtn").addEventListener("click", () => {
-    const { title, html } = buildMonthReport(state.year, state.month);
+  // يطبع محتوى (تقرير أو سند) ومنه "حفظ كـ PDF". اسم الملف يُؤخذ من عنوان الصفحة
+  function printDoc(fileTitle, html, kind) {
     $("printReport").innerHTML = html;
-    // اسم ملف الـ PDF يُؤخذ من عنوان الصفحة
+    $("printReport").dataset.kind = kind;
     const oldTitle = document.title;
-    document.title = `${title.replace(" — ", " ")} - DJ Remax`;
+    document.title = fileTitle;
     const restore = () => {
       document.title = oldTitle;
       window.removeEventListener("afterprint", restore);
@@ -1153,7 +1158,127 @@
       window.print();
       setTimeout(restore, 1000);
     }, 50);
+  }
+
+  $("reportBtn").addEventListener("click", () => {
+    const { title, html } = buildMonthReport(state.year, state.month);
+    printDoc(`${title.replace(" — ", " ")} - DJ Remax`, html, "report");
   });
+
+  // ---------- سند القبض ----------
+  // تفقيط: كتابة المبلغ بالحروف العربية
+  const AR_ONES = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة",
+    "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
+  const AR_TENS = ["", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
+  const AR_HUNDREDS = ["", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"];
+
+  function below1000(n) {
+    const h = Math.floor(n / 100);
+    const r = n % 100;
+    const rest = r < 20 ? AR_ONES[r] : [AR_ONES[r % 10], AR_TENS[Math.floor(r / 10)]].filter(Boolean).join(" و");
+    return [AR_HUNDREDS[h], rest].filter(Boolean).join(" و");
+  }
+
+  function scaleWords(n, one, two, plural, single) {
+    if (!n) return "";
+    if (n === 1) return one;
+    if (n === 2) return two;
+    return `${below1000(n)} ${n <= 10 ? plural : single}`;
+  }
+
+  function numberToArabicWords(n) {
+    n = Math.floor(n);
+    if (n === 0) return "صفر";
+    const millions = Math.floor(n / 1e6);
+    const thousands = Math.floor((n % 1e6) / 1000);
+    const rest = n % 1000;
+    return [
+      scaleWords(millions, "مليون", "مليونان", "ملايين", "مليون"),
+      scaleWords(thousands, "ألف", "ألفان", "آلاف", "ألف"),
+      rest ? below1000(rest) : "",
+    ]
+      .filter(Boolean)
+      .join(" و");
+  }
+
+  function amountInWords(v) {
+    const riyals = Math.floor(v);
+    const halalas = Math.round((v - riyals) * 100);
+    return `فقط ${numberToArabicWords(riyals)} ريال سعودي${halalas ? ` و${numberToArabicWords(halalas)} هللة` : ""} لا غير`;
+  }
+
+  function buildReceipt(b) {
+    const set = state.settings;
+    const paid = paidOf(b);
+    const full = Boolean(b.remainingPaid) || paid >= num(b.total);
+    const now = new Date();
+    const issued = ymd(now.getFullYear(), now.getMonth(), now.getDate());
+    const no = `${b.date.replace(/-/g, "")}-${String(b.id).slice(-4).toUpperCase()}`;
+    const rest = num(b.total) - num(b.deposit);
+    const payments = [];
+    if (num(b.deposit) > 0) payments.push(["العربون", num(b.deposit), b.depositMethod]);
+    if (b.remainingPaid && rest > 0) payments.push(["المبلغ المتبقي", rest, b.remainingMethod]);
+    const row = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : "");
+    const html = `<div class="rc">
+      <div class="rc-head">
+        <div>
+          <div class="rc-brand">${esc(set.name)}</div>
+          ${set.location ? `<div class="rc-muted">${esc(set.location)}</div>` : ""}
+          ${set.phone ? `<div class="rc-muted">${ltrPhone(set.phone)}</div>` : ""}
+        </div>
+        <div class="rc-title">
+          <h1>سند قبض</h1>
+          <div class="rc-kind">${full ? "سداد كامل المبلغ" : "دفعة عربون"}</div>
+        </div>
+        <div class="rc-meta">
+          <div><span>رقم السند</span><b dir="ltr">${no}</b></div>
+          <div><span>تاريخ الإصدار</span><b dir="ltr">${issued}</b></div>
+        </div>
+      </div>
+
+      <div class="rc-amount">
+        <div class="rc-amount-label">المبلغ المستلم</div>
+        <div class="rc-amount-value">${money(paid)}</div>
+        <div class="rc-words">${amountInWords(paid)}</div>
+      </div>
+
+      <table class="rc-table">
+        ${row("استلمنا من", esc(b.name))}
+        ${row("رقم الجوال", b.phone ? ltrPhone(b.phone) : "")}
+        ${row("وذلك عن", `حجز خدمة ${esc(b.service || "دي جي")}${b.eventType ? ` لمناسبة ${esc(b.eventType)}` : ""}`)}
+        ${row("تاريخ المناسبة", formatDateLong(b.date))}
+        ${row("الفترة", periodsOf(b).map((p) => esc(periodText(p))).join("<br>"))}
+        ${row("الموقع / القاعة", esc(b.venue))}
+      </table>
+
+      <h2>تفاصيل الدفع</h2>
+      <table class="rc-table rc-pay">
+        <tr><th>البند</th><th>طريقة الدفع</th><th class="n">المبلغ</th></tr>
+        ${payments.map(([k, v, m]) => `<tr><td>${k}</td><td>${esc(m) || "—"}</td><td class="n">${money(v)}</td></tr>`).join("")}
+        <tr class="rc-sum"><td colspan="2">إجمالي قيمة الحجز</td><td class="n">${money(b.total)}</td></tr>
+        <tr class="rc-sum"><td colspan="2">إجمالي المدفوع</td><td class="n">${money(paid)}</td></tr>
+        <tr class="rc-sum ${remainingOf(b) > 0 ? "rc-due" : "rc-done"}"><td colspan="2">المتبقي</td>
+          <td class="n">${remainingOf(b) > 0 ? money(remainingOf(b)) : "تم السداد ✓"}</td></tr>
+      </table>
+
+      <div class="rc-sign">
+        <div><span>المستلم</span><div class="rc-line">${esc(set.name)}</div></div>
+        <div><span>التوقيع</span><div class="rc-line"></div></div>
+      </div>
+      <p class="rc-foot">شاكرين لكم ثقتكم، ونتمنى لكم مناسبة سعيدة 🎵</p>
+    </div>`;
+    return { html, file: `سند قبض ${no} - ${b.name}` };
+  }
+
+  function printReceipt(b) {
+    if (!b) return;
+    if (paidOf(b) <= 0) {
+      toast("ما فيه مبلغ مستلم لهذا الحجز عشان نطلع له سند");
+      return;
+    }
+    const { html, file } = buildReceipt(b);
+    printDoc(file, html, "receipt");
+  }
 
   // ---------- الإعدادات ----------
   function renderSettings() {

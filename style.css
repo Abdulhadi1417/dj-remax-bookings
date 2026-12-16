@@ -447,3 +447,34 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .bk-row { flex-wrap: wrap; gap: 6px 10px; }
   .bk-when { flex-direction: row; gap: 8px; align-items: baseline; min-width: 0; width: 100%; }
 }
+
+/* ---------- سند القبض (طباعة / PDF) ---------- */
+@media print {
+  .rc { font-size: 13px; color: #111; max-width: 180mm; margin: 0 auto; border: 2px solid #7a5c2e; border-radius: 12px; padding: 18px 22px; }
+  .rc-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; border-bottom: 2px solid #7a5c2e; padding-bottom: 12px; }
+  .rc-brand { color: #7a5c2e; font-weight: 800; font-size: 17px; }
+  .rc-muted { color: #555; font-size: 11px; }
+  .rc-title { text-align: center; }
+  .rc-title h1 { margin: 0; font-size: 26px; }
+  .rc-kind { display: inline-block; margin-top: 4px; padding: 2px 12px; border-radius: 999px; background: #f1e8d8; color: #7a5c2e; font-weight: 800; font-size: 12px; }
+  .rc-meta { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 11px; }
+  .rc-meta div { display: flex; gap: 8px; }
+  .rc-meta span { color: #666; }
+  .rc-amount { margin: 16px 0; padding: 12px; border-radius: 10px; background: #faf7f0; border: 1px solid #e3dccb; text-align: center; }
+  .rc-amount-label { color: #666; font-weight: 700; font-size: 12px; }
+  .rc-amount-value { font-size: 28px; font-weight: 800; color: #7a5c2e; }
+  .rc-words { font-weight: 700; margin-top: 2px; }
+  .rc h2 { font-size: 14px; color: #7a5c2e; margin: 16px 0 6px; }
+  .rc-table { width: 100%; border-collapse: collapse; }
+  .rc-table th, .rc-table td { border: 1px solid #ddd; padding: 6px 10px; text-align: right; vertical-align: top; }
+  .rc-table th { background: #f3efe6; width: 28%; font-weight: 800; }
+  .rc-pay th { width: auto; }
+  .rc-table .n { text-align: left; white-space: nowrap; }
+  .rc-sum td { font-weight: 800; background: #faf7f0; }
+  .rc-due td { color: #b91c1c; }
+  .rc-done td { color: #15803d; }
+  .rc-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 28px; }
+  .rc-sign span { color: #666; font-size: 12px; font-weight: 700; }
+  .rc-line { border-bottom: 1px solid #999; min-height: 32px; padding-top: 12px; font-weight: 700; }
+  .rc-foot { text-align: center; color: #7a5c2e; font-weight: 700; margin: 22px 0 0; }
+}
