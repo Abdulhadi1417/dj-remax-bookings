@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=2" />
+<link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
 <div class="shell">
@@ -91,6 +91,9 @@
 
     <!-- صفحة المالية -->
     <section id="page-finance" class="page hidden">
+      <div class="report-bar">
+        <button type="button" class="btn primary" id="reportBtn">📄 تنزيل التقرير المالي للشهر (PDF)</button>
+      </div>
       <div class="kpis" id="finKpis"></div>
       <div class="card">
         <div class="card-head"><h2>صافي كل حجز</h2></div>
@@ -120,6 +123,10 @@
         <div class="field span-2">
           <label>قوائم الاختيارات في نموذج الحجز</label>
           <div class="list-editors" id="listEditors"></div>
+        </div>
+        <div class="field span-2">
+          <label>الخدمات المتوفرة (تظهر في رسالة الحجز للعميل)</label>
+          <div id="servicesEditor"></div>
         </div>
         <div class="field span-2">
           <label for="setPolicy">الشروط وسياسة الإلغاء (تُضاف لرسالة الحجز)</label>
@@ -266,13 +273,9 @@
         <label for="bPackage">وصف الباقة</label>
         <textarea id="bPackage" rows="2" placeholder="مثال: دي جي + سماعات + إضاءة، 5 ساعات"></textarea>
       </div>
-      <div class="field">
-        <label for="bFrom">وقت المناسبة — من</label>
-        <input id="bFrom" type="time" />
-      </div>
-      <div class="field">
-        <label for="bTo">إلى</label>
-        <input id="bTo" type="time" />
+      <div class="field span-2">
+        <label>فترة المناسبة (اختر فترة أو أكثر)</label>
+        <div class="periods" id="bPeriods"></div>
       </div>
       <div class="field">
         <label for="bService">نوع الخدمة</label>
@@ -355,11 +358,14 @@
 
 <div class="toast hidden" id="toast"></div>
 
+<!-- التقرير المالي للطباعة / PDF -->
+<div id="printReport" class="print-report" aria-hidden="true"></div>
+
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

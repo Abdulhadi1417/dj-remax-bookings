@@ -27,6 +27,8 @@
     serviceTypes: ["تشغيل دي جي", "بدون مشغل", "إيجار مكسر", "إيجار سماعات"],
     extras: ["بدون إضافات", "زيادة سماعة", "زيادة سماعتين"],
     paymentMethods: ["تحويل بنكي", "كاش", "مدى", "STC Pay"],
+    periods: ["عصر", "ليل"],
+    offeredServices: [],
     policy: DEFAULT_POLICY,
   };
 
@@ -36,12 +38,16 @@
     { key: "serviceTypes", label: "نوع الخدمة" },
     { key: "extras", label: "الإضافات" },
     { key: "paymentMethods", label: "طرق الدفع" },
+    { key: "periods", label: "فترات المناسبة" },
   ];
+  // قوائم ما تظهر في نموذج الحجز (لها مكان مستقل في الإعدادات)
+  const EXTRA_LISTS = [{ key: "offeredServices", label: "الخدمات المتوفرة" }];
+  const ALL_LISTS = [...OPTION_LISTS, ...EXTRA_LISTS];
   const OLD_EVENT_TYPES = "زواج, ملكة, حفل تخرج, عيد ميلاد, حفلة خاصة, فعالية شركة";
 
   function normalizeSettings(raw) {
     const s = { ...DEFAULT_SETTINGS, ...(raw || {}) };
-    OPTION_LISTS.forEach(({ key }) => {
+    ALL_LISTS.forEach(({ key }) => {
       let v = s[key];
       if (typeof v === "string") v = v === OLD_EVENT_TYPES ? null : v.split(/[,،]/);
       s[key] = Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : [...DEFAULT_SETTINGS[key]];
@@ -136,6 +142,20 @@
     if (b.timeTo) return `إلى ${formatTime(b.timeTo)}`;
     return "";
   }
+
+  // فترات المناسبة: [{ name, from, to }]. الحجوزات القديمة فيها timeFrom/timeTo فقط
+  function periodsOf(b) {
+    if (Array.isArray(b.periods)) return b.periods;
+    return b.timeFrom || b.timeTo ? [{ name: "", from: b.timeFrom || "", to: b.timeTo || "" }] : [];
+  }
+  const periodNames = (b) => periodsOf(b).map((p) => p.name).filter(Boolean).join(" + ");
+  const periodText = (p) => [p.name, timeRange({ timeFrom: p.from, timeTo: p.to })].filter(Boolean).join(" — ");
+  const periodsText = (b) => periodsOf(b).map(periodText).join("، ");
+
+  // رقم الجوال داخل نص عربي: نشيل الفواصل ونحط علامة اتجاه (LRM) عشان يظهر مرتب في الواتساب
+  const LRM = "\u200E";
+  const cleanPhone = (v) => toEnDigits(v).replace(/[\s\-().]/g, "");
+  const ltrPhone = (v) => LRM + cleanPhone(v) + LRM;
 
   const sortBookings = (a, b) => (a.date + (a.timeFrom || "")).localeCompare(b.date + (b.timeFrom || ""));
 
@@ -240,7 +260,9 @@
       const chips = (byDate[date] || [])
         .map(
           (b) => `<button type="button" class="chip ${b.status}" data-booking="${b.id}" title="${esc(b.name)}">
-            ${esc(b.name)}${b.timeFrom ? `<small>${formatTime(b.timeFrom)}</small>` : ""}
+            ${esc(b.name)}${
+              periodNames(b) ? `<small>${esc(periodNames(b))}</small>` : b.timeFrom ? `<small>${formatTime(b.timeFrom)}</small>` : ""
+            }
           </button>`
         )
         .join("");
@@ -318,6 +340,48 @@
   $("bTotal").addEventListener("input", updateRemaining);
   $("bDeposit").addEventListener("input", updateRemaining);
 
+  // صفوف الفترات في نموذج الحجز: كل فترة لها مربع اختيار ووقت من/إلى
+  function renderPeriodRows(b) {
+    let current = b ? periodsOf(b).map((p) => ({ ...p })) : [];
+    const names = [...state.settings.periods];
+    // حجز قديم بدون اسم فترة: نحطه في الليل لو بدأ من 4 العصر وطالع، وإلا في أول فترة
+    current.forEach((p) => {
+      if (p.name) return;
+      const h = Number((p.from || "").split(":")[0]);
+      const night = names.find((n) => n.includes("ليل"));
+      p.name = (p.from && (h >= 16 || h < 4) && night) || names[0] || "الوقت";
+    });
+    current.forEach((p) => names.includes(p.name) || names.push(p.name));
+    $("bPeriods").innerHTML = names
+      .map((name) => {
+        const p = current.find((x) => x.name === name);
+        return `<div class="period-row${p ? " on" : ""}" data-period="${esc(name)}">
+          <label class="period-check"><input type="checkbox"${p ? " checked" : ""} /><span>${esc(name)}</span></label>
+          <div class="period-times">
+            <input type="time" data-from value="${esc(p?.from || "")}" aria-label="${esc(name)} من" />
+            <span class="muted">إلى</span>
+            <input type="time" data-to value="${esc(p?.to || "")}" aria-label="${esc(name)} إلى" />
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  $("bPeriods").addEventListener("change", (e) => {
+    if (e.target.type !== "checkbox") return;
+    const row = e.target.closest(".period-row");
+    row.classList.toggle("on", e.target.checked);
+    if (e.target.checked) row.querySelector("[data-from]").focus();
+  });
+
+  function readPeriodRows() {
+    return [...document.querySelectorAll("#bPeriods .period-row.on")].map((row) => ({
+      name: row.dataset.period,
+      from: row.querySelector("[data-from]").value,
+      to: row.querySelector("[data-to]").value,
+    }));
+  }
+
   function openBookingForm(bookingId, date) {
     const b = bookingId ? state.bookings.find((x) => x.id === bookingId) : null;
     const s = state.settings;
@@ -335,8 +399,7 @@
     $("bDeposit").value = b ? b.deposit : "";
     $("bVenue").value = b ? b.venue || "" : "";
     $("bPackage").value = b ? b.package || "" : "";
-    $("bFrom").value = b ? b.timeFrom : "";
-    $("bTo").value = b ? b.timeTo : "";
+    renderPeriodRows(b);
     $("bNotes").value = b ? b.notes : "";
     document.querySelector(`input[name="bStatus"][value="${b ? b.status : "confirmed"}"]`).checked = true;
     updateRemaining();
@@ -354,6 +417,7 @@
     }
     const id = $("bId").value;
     const existing = id ? state.bookings.find((x) => x.id === id) : null;
+    const periods = readPeriodRows();
     const booking = {
       id: id || uid(),
       date: $("bDate").value,
@@ -369,8 +433,10 @@
       remainingMethod: $("bRemainingMethod").value,
       venue: $("bVenue").value.trim(),
       package: $("bPackage").value.trim(),
-      timeFrom: $("bFrom").value,
-      timeTo: $("bTo").value,
+      periods,
+      // نخلي أول وآخر وقت عشان الترتيب والتوافق مع النسخ القديمة
+      timeFrom: periods.find((p) => p.from)?.from || "",
+      timeTo: [...periods].reverse().find((p) => p.to)?.to || "",
       notes: $("bNotes").value.trim(),
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
     };
@@ -415,7 +481,7 @@
       ["اسم العميل", esc(b.name)],
       ["رقم الجوال", b.phone ? `<a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a>` : "—"],
       ["تاريخ الحدث", formatDateLong(b.date)],
-      ["وقت المناسبة", timeRange(b) || "—"],
+      ["فترة المناسبة", periodsOf(b).length ? periodsOf(b).map((p) => esc(periodText(p))).join("<br>") : "—"],
       ["نوع المناسبة", esc(b.eventType) || "—"],
       ["الموقع / القاعة", esc(b.venue) || "—"],
       ["نوع الخدمة", esc(b.service) || "—"],
@@ -459,6 +525,17 @@
   });
 
   // ---------- رسالة الحجز ----------
+  function periodsLines(b) {
+    const list = periodsOf(b);
+    if (!list.length) return "";
+    if (list.length === 1) {
+      const p = list[0];
+      const t = timeRange({ timeFrom: p.from, timeTo: p.to });
+      return p.name ? `⏰ الفترة: ${p.name}${t ? ` (${t})` : ""}` : `⏰ الوقت: ${t}`;
+    }
+    return `⏰ الفترات:\n${list.map((p) => `▫️ ${periodText(p)}`).join("\n")}`;
+  }
+
   function buildMessage(b) {
     const s = state.settings;
     const line = "━━━━━━━━━━━━";
@@ -466,9 +543,9 @@
       `🎧 تأكيد حجز ${s.name}`.trim(),
       line,
       `👤 اسم العميل: ${b.name}`,
-      b.phone ? `📱 رقم الجوال: ${b.phone}` : "",
+      b.phone ? `📱 رقم الجوال: ${ltrPhone(b.phone)}` : "",
       `📅 تاريخ الحدث: ${formatDateLong(b.date)}`,
-      timeRange(b) ? `⏰ الوقت: ${timeRange(b)}` : "",
+      periodsLines(b),
       b.eventType ? `🎉 نوع المناسبة: ${b.eventType}` : "",
       b.venue ? `📍 الموقع / القاعة: ${b.venue}` : "",
       b.service ? `🎛️ نوع الخدمة: ${b.service}` : "",
@@ -480,11 +557,13 @@
       `💵 العربون المدفوع: ${withMethod(b.deposit, b.depositMethod)}`,
       `🧾 المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
       line,
+      s.offeredServices.length ? `🎛️ خدماتنا المتوفرة:\n${s.offeredServices.map((x) => `▫️ ${x}`).join("\n")}` : "",
+      s.offeredServices.length ? line : "",
       s.policy ? `📋 ${s.policy.trim()}` : "",
       s.policy ? line : "",
       s.location ? `🗺️ ${s.location}` : "",
-      s.phone ? `📞 للتواصل: ${s.phone}` : "",
-      "Feel the Music 🎵",
+      s.phone ? `📞 للتواصل: ${ltrPhone(s.phone)}` : "",
+      "شاكرين لكم ثقتكم، ونتمنى لكم مناسبة سعيدة 🎵",
     ];
     return parts.filter(Boolean).join("\n");
   }
@@ -649,6 +728,16 @@
     };
   }
 
+  // صافي كل حجز: قيمة الحجز - مصاريفه المرتبطة - نصيبه من المصاريف العامة
+  function bookingNets(s, year, month) {
+    const general = s.expenses.filter((x) => !x.bookingId || !s.confirmed.some((b) => b.id === x.bookingId));
+    const generalTotal = general.reduce((acc, x) => acc + num(x.amount), 0);
+    const share = s.confirmed.length ? generalTotal / s.confirmed.length : 0;
+    const own = (b) =>
+      linkedExpenses(b.id).filter((x) => x.date.startsWith(monthPrefix(year, month))).reduce((acc, x) => acc + num(x.amount), 0);
+    return { share, generalTotal, own, net: (b) => num(b.total) - own(b) - share };
+  }
+
   function renderFinance() {
     const { year, month } = state;
     const s = monthSummary(year, month);
@@ -662,10 +751,7 @@
       kpi("صافي الربح", money(s.net), "net"),
     ].join("");
 
-    // صافي كل حجز: قيمة الحجز - مصاريفه المرتبطة - نصيبه من المصاريف العامة
-    const general = s.expenses.filter((x) => !x.bookingId || !s.confirmed.some((b) => b.id === x.bookingId));
-    const generalTotal = general.reduce((acc, x) => acc + num(x.amount), 0);
-    const share = s.confirmed.length ? generalTotal / s.confirmed.length : 0;
+    const { share, own: ownOf } = bookingNets(s, year, month);
 
     if (!s.bookings.length) {
       $("finBookings").innerHTML = `<div class="empty">لا توجد حجوزات في ${MONTHS[month]}${
@@ -680,7 +766,7 @@
             return `<tr class="muted"><td>${b.date}</td><td>${esc(b.name)}</td><td><span class="tag pending">غير مؤكد</span></td>
               <td class="num">${money(b.total)}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
           }
-          const own = linkedExpenses(b.id).filter((x) => x.date.startsWith(monthPrefix(year, month))).reduce((acc, x) => acc + num(x.amount), 0);
+          const own = ownOf(b);
           const net = num(b.total) - own - share;
           return `<tr><td>${b.date}</td><td>${esc(b.name)}</td><td><span class="tag confirmed">مؤكد</span></td>
             <td class="num">${money(b.total)}</td><td class="num">${money(own)}</td><td class="num">${money(share)}</td>
@@ -717,6 +803,102 @@
       </tbody></table></div>`;
   }
 
+  // ---------- التقرير المالي الشهري (PDF) ----------
+  // نبني التقرير في عنصر مخفي ونفتح الطباعة، ومنها "حفظ كـ PDF"
+  function buildMonthReport(year, month) {
+    const s = monthSummary(year, month);
+    const { share, own, net } = bookingNets(s, year, month);
+    const set = state.settings;
+    const title = `التقرير المالي — ${MONTHS[month]} ${year}`;
+    const kpi = (label, value, cls = "") => `<div class="r-kpi ${cls}"><div class="l">${label}</div><div class="v">${value}</div></div>`;
+    const bookings = s.bookings.slice().sort(sortBookings);
+    const expenses = s.expenses.slice().sort((a, b) => a.date.localeCompare(b.date));
+
+    const byCat = {};
+    expenses.forEach((x) => (byCat[x.category || "أخرى"] = (byCat[x.category || "أخرى"] || 0) + num(x.amount)));
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+
+    const bookingRows = bookings
+      .map((b) => {
+        const ok = b.status === "confirmed";
+        const exp = ok ? own(b) + share : 0;
+        return `<tr${ok ? "" : ' class="r-muted"'}>
+          <td>${b.date}</td><td>${esc(b.name)}</td><td>${esc(b.eventType) || "—"}</td><td>${esc(periodNames(b)) || "—"}</td>
+          <td>${ok ? "مؤكد" : "غير مؤكد"}</td><td class="n">${money(b.total)}</td><td class="n">${money(b.deposit)}</td>
+          <td class="n">${money(remainingOf(b))}</td><td class="n">${ok ? money(exp) : "—"}</td>
+          <td class="n">${ok ? money(net(b)) : "—"}</td></tr>`;
+      })
+      .join("");
+
+    const expenseRows = expenses
+      .map((x) => {
+        const b = x.bookingId ? state.bookings.find((bk) => bk.id === x.bookingId) : null;
+        return `<tr><td>${x.date}</td><td>${esc(x.title)}</td><td>${esc(x.category)}</td><td>${b ? esc(b.name) : "عام"}</td><td class="n">${money(x.amount)}</td></tr>`;
+      })
+      .join("");
+
+    const now = new Date();
+    return {
+      title,
+      html: `<div class="r-head">
+        <div><div class="r-brand">${esc(set.name)}</div><h1>${title}</h1></div>
+        <div class="r-meta">${set.phone ? `<div>${ltrPhone(set.phone)}</div>` : ""}${set.location ? `<div>${esc(set.location)}</div>` : ""}
+          <div>تاريخ الإصدار: ${ymd(now.getFullYear(), now.getMonth(), now.getDate())}</div></div>
+      </div>
+      <div class="r-kpis">
+        ${kpi("الحجوزات المؤكدة", s.confirmed.length)}
+        ${kpi("إجمالي الإيرادات", money(s.revenue))}
+        ${kpi("المحصّل (العربون)", money(s.collected))}
+        ${kpi("المتبقي على العملاء", money(s.remaining))}
+        ${kpi("إجمالي المصاريف", money(s.expTotal))}
+        ${kpi("صافي الربح", money(s.net), "net")}
+      </div>
+      ${s.pending.length ? `<p class="r-note">حجوزات غير مؤكدة: ${s.pending.length} بقيمة ${money(s.pendingValue)} (غير محسوبة ضمن الإيرادات)</p>` : ""}
+
+      <h2>الحجوزات</h2>
+      ${
+        bookings.length
+          ? `<table><thead><tr><th>التاريخ</th><th>العميل</th><th>المناسبة</th><th>الفترة</th><th>الحالة</th><th class="n">القيمة</th>
+              <th class="n">العربون</th><th class="n">المتبقي</th><th class="n">المصاريف</th><th class="n">الصافي</th></tr></thead>
+              <tbody>${bookingRows}
+              <tr class="r-total"><td colspan="5">الإجمالي (المؤكد)</td><td class="n">${money(s.revenue)}</td><td class="n">${money(s.collected)}</td>
+              <td class="n">${money(s.remaining)}</td><td class="n">${money(s.expTotal)}</td><td class="n">${money(s.net)}</td></tr></tbody></table>`
+          : `<p class="r-empty">لا توجد حجوزات في هذا الشهر</p>`
+      }
+
+      <h2>المصاريف</h2>
+      ${
+        expenses.length
+          ? `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>التصنيف</th><th>الحجز</th><th class="n">المبلغ</th></tr></thead>
+              <tbody>${expenseRows}<tr class="r-total"><td colspan="4">الإجمالي</td><td class="n">${money(s.expTotal)}</td></tr></tbody></table>
+            <h2>المصاريف حسب التصنيف</h2>
+            <table class="r-narrow"><thead><tr><th>التصنيف</th><th class="n">المبلغ</th><th class="n">النسبة</th></tr></thead>
+              <tbody>${cats
+                .map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${money(v)}</td><td class="n">${s.expTotal ? Math.round((v / s.expTotal) * 100) : 0}%</td></tr>`)
+                .join("")}</tbody></table>`
+          : `<p class="r-empty">لا توجد مصاريف في هذا الشهر</p>`
+      }
+      <p class="r-foot">المصاريف العامة (غير المرتبطة بحجز) تُوزَّع بالتساوي على الحجوزات المؤكدة في الشهر.</p>`,
+    };
+  }
+
+  $("reportBtn").addEventListener("click", () => {
+    const { title, html } = buildMonthReport(state.year, state.month);
+    $("printReport").innerHTML = html;
+    // اسم ملف الـ PDF يُؤخذ من عنوان الصفحة
+    const oldTitle = document.title;
+    document.title = `${title.replace(" — ", " ")} - DJ Remax`;
+    const restore = () => {
+      document.title = oldTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    setTimeout(() => {
+      window.print();
+      setTimeout(restore, 1000);
+    }, 50);
+  });
+
   // ---------- الإعدادات ----------
   function renderSettings() {
     const s = state.settings;
@@ -731,17 +913,18 @@
     return `<div class="list-row"><input type="text" value="${esc(value)}" /><button type="button" class="icon-btn" data-remove-item title="حذف">×</button></div>`;
   }
 
-  function renderListEditors() {
-    $("listEditors").innerHTML = OPTION_LISTS.map(
-      ({ key, label }) => `<div class="list-editor" data-list="${key}">
-        <h4>${label}</h4>
+  const listEditor = ({ key, label }, addLabel = "+ إضافة خيار") => `<div class="list-editor" data-list="${key}">
+        ${label ? `<h4>${label}</h4>` : ""}
         <div class="list-rows">${state.settings[key].map((v) => listRow(v)).join("")}</div>
-        <button type="button" class="add-item" data-add-item>+ إضافة خيار</button>
-      </div>`
-    ).join("");
+        <button type="button" class="add-item" data-add-item>${addLabel}</button>
+      </div>`;
+
+  function renderListEditors() {
+    $("listEditors").innerHTML = OPTION_LISTS.map((l) => listEditor(l)).join("");
+    $("servicesEditor").innerHTML = listEditor({ key: "offeredServices" }, "+ إضافة خدمة");
   }
 
-  $("listEditors").addEventListener("click", (e) => {
+  $("settingsForm").addEventListener("click", (e) => {
     if (e.target.closest("[data-remove-item]")) e.target.closest(".list-row").remove();
     const add = e.target.closest("[data-add-item]");
     if (add) {
@@ -753,7 +936,7 @@
 
   function readListEditors() {
     const out = {};
-    OPTION_LISTS.forEach(({ key }) => {
+    ALL_LISTS.forEach(({ key }) => {
       out[key] = [...document.querySelectorAll(`[data-list="${key}"] .list-row input`)]
         .map((i) => i.value.trim())
         .filter(Boolean);

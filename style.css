@@ -338,3 +338,45 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
 }
 
 .confirm-text { margin: 0; font-weight: 700; line-height: 1.8; }
+
+/* ---------- فترات المناسبة في نموذج الحجز ---------- */
+.periods { display: flex; flex-direction: column; gap: 8px; }
+.period-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--surface-2); }
+.period-row.on { border-color: var(--primary); background: var(--primary-soft); }
+.period-check { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; min-width: 80px; }
+.period-check input { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; }
+.period-times { display: none; align-items: center; gap: 8px; flex: 1; }
+.period-row.on .period-times { display: flex; }
+.period-times input { flex: 1; min-width: 0; }
+#servicesEditor .list-editor { max-width: 520px; }
+
+/* ---------- التقرير المالي ---------- */
+.report-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.print-report { display: none; }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body { background: #fff !important; color: #111 !important; }
+  body > *:not(#printReport) { display: none !important; }
+  .print-report { display: block !important; font-size: 11px; color: #111; }
+  .print-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .r-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #7a5c2e; padding-bottom: 8px; margin-bottom: 12px; }
+  .r-brand { color: #7a5c2e; font-weight: 800; font-size: 14px; }
+  .print-report h1 { margin: 2px 0 0; font-size: 20px; }
+  .print-report h2 { font-size: 14px; margin: 16px 0 6px; color: #7a5c2e; }
+  .r-meta { text-align: left; color: #555; font-size: 10px; line-height: 1.6; }
+  .r-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .r-kpi { border: 1px solid #ddd; border-radius: 8px; padding: 6px 10px; }
+  .r-kpi .l { color: #666; font-size: 10px; font-weight: 700; }
+  .r-kpi .v { font-size: 15px; font-weight: 800; }
+  .r-kpi.net { background: #f1e8d8; border-color: #7a5c2e; }
+  .print-report table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
+  .print-report tr { page-break-inside: avoid; }
+  .print-report th, .print-report td { border: 1px solid #ddd; padding: 4px 6px; text-align: right; }
+  .print-report th { background: #f3efe6; font-weight: 800; }
+  .print-report .n { text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .r-total td { font-weight: 800; background: #faf7f0; }
+  .r-muted td { color: #888; }
+  .r-narrow { width: 60% !important; }
+  .r-note, .r-foot, .r-empty { color: #555; font-size: 10px; }
+}
