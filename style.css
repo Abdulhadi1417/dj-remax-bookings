@@ -380,3 +380,8 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .r-narrow { width: 60% !important; }
   .r-note, .r-foot, .r-empty { color: #555; font-size: 10px; }
 }
+
+/* ---------- زر الواتساب ---------- */
+.action.wa span { background: #25d366; color: #fff; }
+.action.wa:hover { border-color: #25d366; }
+.btn.wa-btn { background: #25d366; border-color: #25d366; color: #fff; }

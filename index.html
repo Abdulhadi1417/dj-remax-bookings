@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=3" />
+<link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
 <div class="shell">
@@ -306,7 +306,8 @@
     </div>
     <div class="modal-body actions-list">
       <button type="button" class="action" id="actInfo"><span>1</span> معلومات الحجز</button>
-      <button type="button" class="action" id="actCopy"><span>2</span> نسخ رسالة الحجز مع الشروط وسياسة الإلغاء</button>
+      <button type="button" class="action wa" id="actWhatsapp"><span>2</span> إرسال رسالة الحجز واتساب للعميل</button>
+      <button type="button" class="action" id="actCopy"><span>3</span> نسخ رسالة الحجز مع الشروط وسياسة الإلغاء</button>
     </div>
   </div>
 </div>
@@ -321,6 +322,7 @@
     <div class="modal-body" id="infoBody"></div>
     <div class="modal-foot">
       <button type="button" class="btn primary" id="infoEdit">تعديل</button>
+      <button type="button" class="btn wa-btn" id="infoWhatsapp">إرسال واتساب</button>
       <button type="button" class="btn" id="infoCopy">نسخ الرسالة</button>
       <button type="button" class="btn danger" id="infoDelete">حذف</button>
     </div>
@@ -366,6 +368,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

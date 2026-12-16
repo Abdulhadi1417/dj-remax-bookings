@@ -464,6 +464,10 @@
     closeModal("actionsModal");
     showInfo(activeBooking());
   });
+  $("actWhatsapp").addEventListener("click", () => {
+    closeModal("actionsModal");
+    sendWhatsapp(activeBooking());
+  });
   $("actCopy").addEventListener("click", () => {
     closeModal("actionsModal");
     copyMessage(activeBooking());
@@ -506,6 +510,7 @@
     openBookingForm(state.activeBookingId);
   });
   $("infoCopy").addEventListener("click", () => copyMessage(activeBooking()));
+  $("infoWhatsapp").addEventListener("click", () => sendWhatsapp(activeBooking()));
   $("infoDelete").addEventListener("click", async () => {
     const b = activeBooking();
     if (!b || !(await askConfirm(`حذف حجز ${b.name}؟`, "حذف"))) return;
@@ -586,6 +591,25 @@
       ta.remove();
       return ok;
     }
+  }
+
+  // رقم الجوال بالصيغة الدولية للواتساب: 05xxxxxxxx ← 9665xxxxxxxx
+  function waNumber(phone) {
+    let d = cleanPhone(phone || "").replace(/^\+/, "").replace(/\D/g, "");
+    if (d.startsWith("00")) d = d.slice(2);
+    if (/^05\d{8}$/.test(d)) d = "966" + d.slice(1);
+    else if (/^5\d{8}$/.test(d)) d = "966" + d;
+    return d.length >= 8 ? d : "";
+  }
+
+  // يفتح محادثة العميل في الواتساب والرسالة جاهزة. بدون رقم: يفتح الواتساب وتختار المحادثة
+  function sendWhatsapp(b) {
+    if (!b) return;
+    const number = waNumber(b.phone);
+    const url = `https://wa.me/${number}?text=${encodeURIComponent(buildMessage(b))}`;
+    if (!number) toast(b.phone ? "رقم الجوال غير واضح، اختر المحادثة من الواتساب" : "ما فيه رقم جوال، اختر المحادثة من الواتساب");
+    const win = window.open(url, "_blank", "noopener");
+    if (!win) location.href = url;
   }
 
   async function copyMessage(b) {
