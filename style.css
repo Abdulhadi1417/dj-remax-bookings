@@ -385,3 +385,29 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
 .action.wa span { background: #25d366; color: #fff; }
 .action.wa:hover { border-color: #25d366; }
 .btn.wa-btn { background: #25d366; border-color: #25d366; color: #fff; }
+
+/* ---------- المبالغ الباقية على العملاء ---------- */
+.check-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 700; cursor: pointer; }
+.check-line input { width: 18px; height: 18px; accent-color: var(--confirmed); margin: 0; }
+.due-hint { margin: -4px 0 10px; font-size: 13px; }
+#dueList { display: flex; flex-direction: column; gap: 8px; }
+.due-row {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);
+  border-inline-start: 4px solid var(--border);
+}
+.due-row.soon { border-inline-start-color: var(--pending); }
+.due-row.late { border-inline-start-color: var(--danger); }
+.due-info { flex: 1; min-width: 160px; }
+.due-name { font-weight: 800; }
+.due-days { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); margin-inline-start: 6px; }
+.due-row.soon .due-days { background: var(--pending-soft); color: var(--pending); border-color: transparent; }
+.due-row.late .due-days { background: var(--danger); color: #fff; border-color: transparent; }
+.due-sub { font-size: 12px; margin-top: 2px; }
+.due-amount { font-weight: 800; font-size: 17px; color: var(--danger); font-variant-numeric: tabular-nums; }
+.due-actions { display: flex; gap: 6px; }
+.btn.small { padding: 6px 10px; font-size: 13px; }
+@media (max-width: 760px) {
+  .due-actions { width: 100%; }
+  .due-actions .btn { flex: 1; }
+}

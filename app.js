@@ -111,7 +111,9 @@
   const monthPrefix = (y, m) => `${y}-${pad(m + 1)}`;
   const num = (v) => Number(toEnDigits(v).replace(/[,٬\s]/g, "")) || 0;
   const money = (v) => `${num(v).toLocaleString("en-US", { maximumFractionDigits: 2 })} ر.س`;
-  const remainingOf = (b) => num(b.total) - num(b.deposit);
+  // المدفوع: العربون، أو المبلغ كامل إذا تم استلام المتبقي
+  const paidOf = (b) => (b.remainingPaid ? num(b.total) : num(b.deposit));
+  const remainingOf = (b) => num(b.total) - paidOf(b);
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -231,6 +233,7 @@
 
   function render() {
     $("monthLabel").textContent = `${MONTHS[state.month]} ${state.year}`;
+    updateDueDot();
     if (state.page === "bookings") renderCalendar();
     else if (state.page === "expenses") renderExpenses();
     else if (state.page === "finance") renderFinance();
@@ -335,8 +338,9 @@
 
   function updateRemaining() {
     const rem = num($("bTotal").value) - num($("bDeposit").value);
-    $("bRemaining").textContent = money(rem);
+    $("bRemaining").textContent = $("bRemainingPaid").checked && rem > 0 ? `${money(rem)} — تم الاستلام ✓` : money(rem);
   }
+  $("bRemainingPaid").addEventListener("change", updateRemaining);
   $("bTotal").addEventListener("input", updateRemaining);
   $("bDeposit").addEventListener("input", updateRemaining);
 
@@ -397,6 +401,7 @@
     $("bPhone").value = b ? b.phone : "";
     $("bTotal").value = b ? b.total : "";
     $("bDeposit").value = b ? b.deposit : "";
+    $("bRemainingPaid").checked = Boolean(b && b.remainingPaid);
     $("bVenue").value = b ? b.venue || "" : "";
     $("bPackage").value = b ? b.package || "" : "";
     renderPeriodRows(b);
@@ -425,6 +430,7 @@
       phone: toEnDigits($("bPhone").value.trim()),
       total,
       deposit,
+      remainingPaid: $("bRemainingPaid").checked && total - deposit > 0,
       status: document.querySelector('input[name="bStatus"]:checked').value,
       eventType: $("bEventType").value,
       service: $("bService").value,
@@ -494,7 +500,12 @@
       ["الحالة", `<span class="tag ${b.status}">${STATUS_LABELS[b.status]}</span>`],
       ["السعر الإجمالي", money(b.total)],
       ["العربون المدفوع", esc(withMethod(b.deposit, b.depositMethod))],
-      ["المتبقي للدفع", `<span class="${remainingOf(b) > 0 ? "neg" : "pos"}">${esc(withMethod(remainingOf(b), b.remainingMethod))}</span>`],
+      [
+        "المتبقي للدفع",
+        b.remainingPaid
+          ? `<span class="pos">تم الاستلام ✓ ${esc(withMethod(num(b.total) - num(b.deposit), b.remainingMethod))}</span>`
+          : `<span class="${remainingOf(b) > 0 ? "neg" : "pos"}">${esc(withMethod(remainingOf(b), b.remainingMethod))}</span>`,
+      ],
     ];
     if (exps.length) {
       rows.push(["مصاريف الحجز", money(expTotal)]);
@@ -560,7 +571,9 @@
       line,
       `💰 السعر الإجمالي: ${money(b.total)}`,
       `💵 العربون المدفوع: ${withMethod(b.deposit, b.depositMethod)}`,
-      `🧾 المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
+      b.remainingPaid
+        ? `🧾 المتبقي: تم السداد ✓ (${withMethod(num(b.total) - num(b.deposit), b.remainingMethod)})`
+        : `🧾 المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
       line,
       s.offeredServices.length ? `🎛️ خدماتنا المتوفرة:\n${s.offeredServices.map((x) => `▫️ ${x}`).join("\n")}` : "",
       s.offeredServices.length ? line : "",
@@ -604,9 +617,12 @@
 
   // يفتح محادثة العميل في الواتساب والرسالة جاهزة. بدون رقم: يفتح الواتساب وتختار المحادثة
   function sendWhatsapp(b) {
-    if (!b) return;
+    if (b) openWhatsapp(b, buildMessage(b));
+  }
+
+  function openWhatsapp(b, text) {
     const number = waNumber(b.phone);
-    const url = `https://wa.me/${number}?text=${encodeURIComponent(buildMessage(b))}`;
+    const url = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
     if (!number) toast(b.phone ? "رقم الجوال غير واضح، اختر المحادثة من الواتساب" : "ما فيه رقم جوال، اختر المحادثة من الواتساب");
     const win = window.open(url, "_blank", "noopener");
     if (!win) location.href = url;
@@ -728,6 +744,92 @@
     }
   });
 
+  // ---------- المبالغ الباقية على العملاء ----------
+  const DUE_DAYS = 30;
+  const daysUntil = (date) => Math.round((parseDate(date) - parseDate(todayStr())) / 86400000);
+
+  function daysLabel(n) {
+    const k = Math.abs(n);
+    const span = k === 1 ? "يوم" : k === 2 ? "يومين" : k <= 10 ? `${k} أيام` : `${k} يوم`;
+    if (n === 0) return "اليوم";
+    if (n === 1) return "بكرة";
+    return n < 0 ? `متأخر ${span}` : `بعد ${span}`;
+  }
+
+  // المؤكدة اللي باقي عليها مبلغ: المتأخرة + خلال 30 يوم، الأقرب أول
+  function dueBookings() {
+    return state.bookings
+      .filter((b) => b.status === "confirmed" && remainingOf(b) > 0 && daysUntil(b.date) <= DUE_DAYS)
+      .sort(sortBookings);
+  }
+
+  // النقطة الحمراء على "المالية": فيه متأخر أو حجز خلال أسبوع
+  function updateDueDot() {
+    $("financeDot").classList.toggle("hidden", !dueBookings().some((b) => daysUntil(b.date) <= 7));
+  }
+
+  function renderDue() {
+    const list = dueBookings();
+    $("dueTotal").textContent = money(list.reduce((s, b) => s + remainingOf(b), 0));
+    if (!list.length) {
+      $("dueList").innerHTML = `<div class="empty">ما فيه مبالغ باقية على العملاء 👌</div>`;
+      return;
+    }
+    $("dueList").innerHTML = list
+      .map((b) => {
+        const d = daysUntil(b.date);
+        const level = d < 0 ? "late" : d <= 7 ? "soon" : "";
+        return `<div class="due-row ${level}">
+          <div class="due-info">
+            <div class="due-name">${esc(b.name)} <span class="due-days">${daysLabel(d)}</span></div>
+            <div class="muted due-sub">${formatDateLong(b.date)}${periodNames(b) ? ` · ${esc(periodNames(b))}` : ""}</div>
+          </div>
+          <div class="due-amount">${money(remainingOf(b))}</div>
+          <div class="due-actions">
+            <button type="button" class="btn small wa-btn" data-due-remind="${b.id}">تذكير واتساب</button>
+            <button type="button" class="btn small" data-due-paid="${b.id}">تم الاستلام</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  function reminderMessage(b) {
+    const s = state.settings;
+    return [
+      `السلام عليكم ${b.name} 👋`,
+      `نذكّركم بحجزكم مع ${s.name}`,
+      "",
+      `📅 تاريخ الحدث: ${formatDateLong(b.date)}`,
+      periodsLines(b) || null,
+      `🧾 المبلغ المتبقي: ${withMethod(remainingOf(b), b.remainingMethod)}`,
+      "",
+      daysUntil(b.date) < 0 ? "نأمل سداد المبلغ المتبقي في أقرب وقت." : "نأمل سداد المبلغ المتبقي قبل موعد المناسبة.",
+      s.phone ? `📞 للتواصل: ${ltrPhone(s.phone)}` : null,
+      "شاكرين لكم ثقتكم 🎵",
+    ]
+      .filter((x) => x !== null)
+      .join("\n");
+  }
+
+  $("dueList").addEventListener("click", async (e) => {
+    const remindId = e.target.closest("[data-due-remind]")?.dataset.dueRemind;
+    const paidId = e.target.closest("[data-due-paid]")?.dataset.duePaid;
+    if (remindId) {
+      const b = state.bookings.find((x) => x.id === remindId);
+      if (b) openWhatsapp(b, reminderMessage(b));
+    }
+    if (paidId) {
+      const b = state.bookings.find((x) => x.id === paidId);
+      if (!b || !(await askConfirm(`تم استلام ${money(remainingOf(b))} من ${b.name}؟`, "تم الاستلام"))) return;
+      b.remainingPaid = true;
+      persistBookings();
+      sync(() => cloud.upsert("bookings", b));
+      toast("تم تسجيل الاستلام ✓");
+      render();
+    }
+  });
+
   // ---------- المالية ----------
   function monthSummary(y, m) {
     const prefix = monthPrefix(y, m);
@@ -736,7 +838,7 @@
     const pending = bookings.filter((b) => b.status !== "confirmed");
     const expenses = state.expenses.filter((x) => x.date.startsWith(prefix));
     const revenue = confirmed.reduce((s, b) => s + num(b.total), 0);
-    const collected = confirmed.reduce((s, b) => s + num(b.deposit), 0);
+    const collected = confirmed.reduce((s, b) => s + paidOf(b), 0);
     const expTotal = expenses.reduce((s, x) => s + num(x.amount), 0);
     return {
       bookings,
@@ -763,13 +865,14 @@
   }
 
   function renderFinance() {
+    renderDue();
     const { year, month } = state;
     const s = monthSummary(year, month);
     const kpi = (label, value, cls = "") => `<div class="kpi ${cls}"><div class="v">${value}</div><div class="l">${label}</div></div>`;
     $("finKpis").innerHTML = [
       kpi("عدد الحجوزات المؤكدة", s.confirmed.length),
       kpi("إجمالي الإيرادات", money(s.revenue)),
-      kpi("المحصّل (العربون)", money(s.collected)),
+      kpi("المحصّل", money(s.collected)),
       kpi("المتبقي على العملاء", money(s.remaining)),
       kpi("إجمالي المصاريف", money(s.expTotal)),
       kpi("صافي الربح", money(s.net), "net"),
@@ -848,7 +951,7 @@
         const exp = ok ? own(b) + share : 0;
         return `<tr${ok ? "" : ' class="r-muted"'}>
           <td>${b.date}</td><td>${esc(b.name)}</td><td>${esc(b.eventType) || "—"}</td><td>${esc(periodNames(b)) || "—"}</td>
-          <td>${ok ? "مؤكد" : "غير مؤكد"}</td><td class="n">${money(b.total)}</td><td class="n">${money(b.deposit)}</td>
+          <td>${ok ? "مؤكد" : "غير مؤكد"}</td><td class="n">${money(b.total)}</td><td class="n">${money(paidOf(b))}</td>
           <td class="n">${money(remainingOf(b))}</td><td class="n">${ok ? money(exp) : "—"}</td>
           <td class="n">${ok ? money(net(b)) : "—"}</td></tr>`;
       })
@@ -872,7 +975,7 @@
       <div class="r-kpis">
         ${kpi("الحجوزات المؤكدة", s.confirmed.length)}
         ${kpi("إجمالي الإيرادات", money(s.revenue))}
-        ${kpi("المحصّل (العربون)", money(s.collected))}
+        ${kpi("المحصّل", money(s.collected))}
         ${kpi("المتبقي على العملاء", money(s.remaining))}
         ${kpi("إجمالي المصاريف", money(s.expTotal))}
         ${kpi("صافي الربح", money(s.net), "net")}
@@ -883,7 +986,7 @@
       ${
         bookings.length
           ? `<table><thead><tr><th>التاريخ</th><th>العميل</th><th>المناسبة</th><th>الفترة</th><th>الحالة</th><th class="n">القيمة</th>
-              <th class="n">العربون</th><th class="n">المتبقي</th><th class="n">المصاريف</th><th class="n">الصافي</th></tr></thead>
+              <th class="n">المدفوع</th><th class="n">المتبقي</th><th class="n">المصاريف</th><th class="n">الصافي</th></tr></thead>
               <tbody>${bookingRows}
               <tr class="r-total"><td colspan="5">الإجمالي (المؤكد)</td><td class="n">${money(s.revenue)}</td><td class="n">${money(s.collected)}</td>
               <td class="n">${money(s.remaining)}</td><td class="n">${money(s.expTotal)}</td><td class="n">${money(s.net)}</td></tr></tbody></table>`

@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=4" />
+<link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
 <div class="shell">
@@ -93,6 +93,14 @@
     <section id="page-finance" class="page hidden">
       <div class="report-bar">
         <button type="button" class="btn primary" id="reportBtn">📄 تنزيل التقرير المالي للشهر (PDF)</button>
+      </div>
+      <div class="card" id="dueCard">
+        <div class="card-head">
+          <h2>مبالغ باقية على العملاء</h2>
+          <span class="total-pill" id="dueTotal"></span>
+        </div>
+        <p class="muted due-hint">الحجوزات المؤكدة اللي باقي عليها مبلغ: المتأخرة وحجوزات الـ 30 يوم الجاية.</p>
+        <div id="dueList"></div>
       </div>
       <div class="kpis" id="finKpis"></div>
       <div class="card">
@@ -208,7 +216,7 @@
     <div class="brand"><span class="brand-en">DJ Remax</span><span class="brand-ar">دي جي ريمكس</span></div>
     <button type="button" class="nav-item active" data-page="bookings"><span class="nav-ico">📅</span><span>الحجوزات</span></button>
     <button type="button" class="nav-item" data-page="expenses"><span class="nav-ico">🧾</span><span>المصاريف</span></button>
-    <button type="button" class="nav-item" data-page="finance"><span class="nav-ico">💰</span><span>المالية</span></button>
+    <button type="button" class="nav-item" data-page="finance"><span class="nav-ico">💰<i class="nav-dot hidden" id="financeDot"></i></span><span>المالية</span></button>
     <button type="button" class="nav-item" data-page="settings"><span class="nav-ico">⚙️<i class="nav-dot hidden" id="settingsDot"></i></span><span>الإعدادات</span></button>
   </nav>
 </div>
@@ -253,6 +261,7 @@
       <div class="field span-2">
         <label>المتبقي للدفع</label>
         <div class="readonly" id="bRemaining">0 ر.س</div>
+        <label class="check-line"><input type="checkbox" id="bRemainingPaid" /> تم استلام المبلغ المتبقي</label>
       </div>
       <div class="field span-2">
         <label>حالة الحجز</label>
@@ -368,6 +377,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
