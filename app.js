@@ -495,7 +495,51 @@
     setTimeout(() => $("bName").focus(), 50);
   }
 
-  $("bookingForm").addEventListener("submit", (e) => {
+  // ---------- تعارض الحجوزات ----------
+  const toMin = (t) => {
+    const [h, m] = t.split(":").map(Number);
+    return h * 60 + m;
+  };
+  // مدى الفترة بالدقائق، واللي تعدّي منتصف الليل (مثل 9 م إلى 1 ص) نكمّلها لليوم الثاني
+  function periodSpan(p) {
+    if (!p.from || !p.to) return null;
+    const a = toMin(p.from);
+    let z = toMin(p.to);
+    if (z <= a) z += 1440;
+    return [a, z];
+  }
+  function periodsClash(p, q) {
+    if (p.name && q.name && p.name === q.name) return true;
+    const a = periodSpan(p);
+    const b = periodSpan(q);
+    return Boolean(a && b && a[0] < b[1] && b[0] < a[1]);
+  }
+
+  // الحجوزات الثانية في نفس اليوم اللي تتعارض فترتها، أو ما لها فترة محددة (ما نقدر نتأكد)
+  function findConflicts(booking) {
+    const mine = periodsOf(booking);
+    return state.bookings
+      .filter((b) => b.id !== booking.id && b.date === booking.date)
+      .map((b) => {
+        const theirs = periodsOf(b);
+        if (!mine.length || !theirs.length) return { b, unsure: true };
+        const clash = mine.some((p) => theirs.some((q) => periodsClash(p, q)));
+        return clash ? { b, unsure: false } : null;
+      })
+      .filter(Boolean);
+  }
+
+  function conflictMessage(list) {
+    const lines = list.map(({ b }) => {
+      const when = periodsText(b) || "بدون فترة محددة";
+      const status = b.status === "confirmed" ? "" : " (غير مؤكد)";
+      return `• ${b.name}${status} — ${when}`;
+    });
+    const sure = list.some((x) => !x.unsure);
+    return `${sure ? "⚠️ فيه تعارض! هذي الفترة محجوزة في نفس اليوم:" : "فيه حجز ثاني في نفس اليوم:"}\n${lines.join("\n")}\n\nتبي تحفظ الحجز على أي حال؟`;
+  }
+
+  $("bookingForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const total = num($("bTotal").value);
     const deposit = num($("bDeposit").value);
@@ -529,6 +573,8 @@
       notes: $("bNotes").value.trim(),
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
     };
+    const conflicts = findConflicts(booking);
+    if (conflicts.length && !(await askConfirm(conflictMessage(conflicts), "حفظ على أي حال"))) return;
     if (existing) Object.assign(existing, booking);
     else state.bookings.push(booking);
     persistBookings();

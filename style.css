@@ -337,7 +337,7 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .toast { bottom: 84px; }
 }
 
-.confirm-text { margin: 0; font-weight: 700; line-height: 1.8; }
+.confirm-text { margin: 0; font-weight: 700; line-height: 1.8; white-space: pre-line; }
 
 /* ---------- فترات المناسبة في نموذج الحجز ---------- */
 .periods { display: flex; flex-direction: column; gap: 8px; }
