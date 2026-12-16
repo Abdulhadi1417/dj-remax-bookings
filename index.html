@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=5" />
+<link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
 <div class="shell">
@@ -40,6 +40,19 @@
 
     <!-- صفحة الحجوزات -->
     <section id="page-bookings" class="page">
+      <div class="search-box">
+        <span class="search-ico">🔍</span>
+        <input id="searchInput" type="search" placeholder="ابحث باسم العميل أو رقم الجوال" autocomplete="off" />
+        <button type="button" class="icon-btn hidden" id="searchClear" title="مسح البحث" aria-label="مسح البحث">×</button>
+      </div>
+      <div class="card list-card hidden" id="searchCard">
+        <div class="card-head"><h2>نتائج البحث</h2><span class="total-pill" id="searchCount"></span></div>
+        <div id="searchList" class="bk-list"></div>
+      </div>
+      <div class="card list-card" id="upcomingCard">
+        <div class="card-head"><h2>الحجوزات القادمة <small class="muted">(7 أيام)</small></h2><span class="total-pill" id="upcomingCount"></span></div>
+        <div id="upcomingList" class="bk-list"></div>
+      </div>
       <div class="legend">
         <span><i class="dot confirmed"></i> مؤكد</span>
         <span><i class="dot pending"></i> غير مؤكد</span>
@@ -377,6 +390,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

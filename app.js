@@ -234,7 +234,11 @@
   function render() {
     $("monthLabel").textContent = `${MONTHS[state.month]} ${state.year}`;
     updateDueDot();
-    if (state.page === "bookings") renderCalendar();
+    if (state.page === "bookings") {
+      renderCalendar();
+      renderUpcoming();
+      renderSearch();
+    }
     else if (state.page === "expenses") renderExpenses();
     else if (state.page === "finance") renderFinance();
     else if (state.page === "settings") renderSettings();
@@ -277,6 +281,85 @@
     while (cells.length % 7) cells.push(`<div class="day out"></div>`);
     $("calGrid").innerHTML = cells.join("");
   }
+
+  // ---------- الحجوزات القادمة والبحث ----------
+  const UPCOMING_DAYS = 7;
+
+  // صف حجز مختصر: اليوم، الاسم، الفترات بأوقاتها، القاعة، المتبقي
+  function bookingRow(b) {
+    const d = daysUntil(b.date);
+    const level = d < 0 ? "past" : d === 0 ? "today" : d === 1 ? "soon" : "";
+    const periods = periodsOf(b).map((p) => esc(periodText(p))).join("<br>");
+    const info = [b.eventType && esc(b.eventType), b.venue && `📍 ${esc(b.venue)}`].filter(Boolean).join(" · ");
+    const rem = remainingOf(b);
+    return `<button type="button" class="bk-row ${level}" data-booking="${b.id}">
+      <div class="bk-when"><b>${d < 0 ? "سابق" : daysLabel(d)}</b><span>${formatDateLong(b.date)}</span></div>
+      <div class="bk-main">
+        <div class="bk-name">${esc(b.name)} ${b.status !== "confirmed" ? '<span class="tag pending">غير مؤكد</span>' : ""}</div>
+        ${periods ? `<div class="bk-periods">⏰ ${periods}</div>` : ""}
+        ${info ? `<div class="muted bk-sub">${info}</div>` : ""}
+      </div>
+      ${rem > 0 && b.status === "confirmed" ? `<div class="bk-rem">باقي ${money(rem)}</div>` : ""}
+    </button>`;
+  }
+
+  function renderUpcoming() {
+    const list = state.bookings
+      .filter((b) => {
+        const d = daysUntil(b.date);
+        return d >= 0 && d <= UPCOMING_DAYS;
+      })
+      .sort(sortBookings);
+    $("upcomingCount").textContent = list.length;
+    $("upcomingList").innerHTML = list.length
+      ? list.map(bookingRow).join("")
+      : `<div class="empty">ما فيه حجوزات خلال الأسبوع الجاي</div>`;
+  }
+
+  // البحث: نوحّد الحروف العربية، والأرقام تتقارن بدون صفر/966 في البداية
+  const normText = (v) =>
+    toEnDigits(v)
+      .toLowerCase()
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ة/g, "ه")
+      .replace(/ى/g, "ي")
+      .replace(/[\u064B-\u0652\u0640]/g, "")
+      .trim();
+  const normPhone = (v) => toEnDigits(v).replace(/\D/g, "").replace(/^(00)?966/, "").replace(/^0/, "");
+
+  function renderSearch() {
+    const q = $("searchInput").value.trim();
+    $("searchClear").classList.toggle("hidden", !q);
+    $("searchCard").classList.toggle("hidden", !q);
+    $("upcomingCard").classList.toggle("hidden", Boolean(q));
+    if (!q) return;
+    const text = normText(q);
+    const digits = normPhone(q);
+    const matches = state.bookings.filter(
+      (b) => normText(b.name).includes(text) || (digits.length >= 3 && normPhone(b.phone || "").includes(digits))
+    );
+    // القادمة أول (الأقرب)، بعدها السابقة (الأحدث)
+    const today = todayStr();
+    const upcoming = matches.filter((b) => b.date >= today).sort(sortBookings);
+    const past = matches.filter((b) => b.date < today).sort((a, b) => sortBookings(b, a));
+    $("searchCount").textContent = matches.length;
+    $("searchList").innerHTML = matches.length
+      ? [...upcoming, ...past].map(bookingRow).join("")
+      : `<div class="empty">ما فيه حجز بهذا الاسم أو الرقم</div>`;
+  }
+
+  $("searchInput").addEventListener("input", renderSearch);
+  $("searchClear").addEventListener("click", () => {
+    $("searchInput").value = "";
+    renderSearch();
+    $("searchInput").focus();
+  });
+  [$("upcomingList"), $("searchList")].forEach((el) =>
+    el.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-booking]");
+      if (row) openActions(row.dataset.booking);
+    })
+  );
 
   $("calGrid").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-booking]");

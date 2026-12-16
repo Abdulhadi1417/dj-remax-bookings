@@ -411,3 +411,39 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .due-actions { width: 100%; }
   .due-actions .btn { flex: 1; }
 }
+
+/* ---------- البحث والحجوزات القادمة ---------- */
+.search-box { position: relative; display: flex; align-items: center; margin-bottom: 12px; }
+.search-box input {
+  width: 100%; padding: 12px 42px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface); box-shadow: var(--shadow); font-size: 15px;
+}
+.search-box input:focus { outline: none; border-color: var(--primary); }
+.search-box input::-webkit-search-cancel-button { display: none; }
+.search-ico { position: absolute; inset-inline-start: 14px; pointer-events: none; opacity: 0.6; }
+.search-box .icon-btn { position: absolute; inset-inline-end: 6px; width: 32px; height: 32px; }
+.list-card { margin-bottom: 14px; }
+.list-card h2 small { font-size: 13px; font-weight: 600; }
+.bk-list { display: flex; flex-direction: column; gap: 8px; }
+.bk-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; cursor: pointer;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);
+  border-inline-start: 4px solid var(--border);
+}
+.bk-row:hover { border-color: var(--primary); }
+.bk-row.today { border-inline-start-color: var(--confirmed); }
+.bk-row.soon { border-inline-start-color: var(--pending); }
+.bk-row.past { opacity: 0.75; }
+.bk-when { display: flex; flex-direction: column; min-width: 92px; font-size: 12px; color: var(--muted); }
+.bk-when b { font-size: 14px; color: var(--text); }
+.bk-row.today .bk-when b { color: var(--confirmed); }
+.bk-row.soon .bk-when b { color: var(--pending); }
+.bk-main { flex: 1; min-width: 0; }
+.bk-name { font-weight: 800; }
+.bk-periods { font-size: 13px; margin-top: 2px; }
+.bk-sub { font-size: 12px; margin-top: 2px; }
+.bk-rem { font-size: 12px; font-weight: 800; color: var(--danger); white-space: nowrap; }
+@media (max-width: 760px) {
+  .bk-row { flex-wrap: wrap; gap: 6px 10px; }
+  .bk-when { flex-direction: row; gap: 8px; align-items: baseline; min-width: 0; width: 100%; }
+}
