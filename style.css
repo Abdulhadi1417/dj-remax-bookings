@@ -501,3 +501,9 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
   .r-cols h2 { margin-top: 14px; }
   .r-cols > div { break-inside: avoid; page-break-inside: avoid; }
 }
+
+/* ---------- تذكير النسخة الاحتياطية ---------- */
+.backup-banner { background: var(--pending-soft); color: var(--text); border: 1px solid var(--pending); }
+.banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.backup-status { font-weight: 700; font-size: 14px; margin: 0 0 10px; }
+.backup-status.warn { color: var(--danger); }

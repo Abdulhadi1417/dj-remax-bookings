@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=9" />
+<link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
 <div class="shell">
@@ -36,6 +36,13 @@
     <div class="update-banner hidden" id="updateBanner">
       <span>🎉 في تحديث جديد للتطبيق</span>
       <button type="button" class="btn primary" data-apply-update>حدّث الآن</button>
+    </div>
+    <div class="update-banner backup-banner hidden" id="backupBanner">
+      <span id="backupBannerText">💾 خذ نسخة احتياطية من بياناتك</span>
+      <div class="banner-actions">
+        <button type="button" class="btn primary" id="backupNowBtn">تنزيل نسخة</button>
+        <button type="button" class="btn ghost" id="backupLaterBtn">لاحقًا</button>
+      </div>
     </div>
 
     <!-- صفحة الحجوزات -->
@@ -215,7 +222,8 @@
       </div>
       <div class="card">
         <div class="card-head"><h2>النسخ الاحتياطي</h2></div>
-        <p class="muted">خذ نسخة احتياطية من بياناتك بين فترة وأخرى.</p>
+        <p class="muted">خذ نسخة احتياطية من بياناتك بين فترة وأخرى، واحفظها في الملفات أو أرسلها لنفسك.</p>
+        <p class="backup-status" id="backupStatus"></p>
         <div class="form-actions">
           <button type="button" class="btn" id="exportBtn">تنزيل نسخة احتياطية</button>
           <button type="button" class="btn" id="copyBackupBtn">نسخ البيانات</button>
@@ -419,6 +427,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

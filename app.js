@@ -245,6 +245,7 @@
   function render() {
     $("monthLabel").textContent = `${MONTHS[state.month]} ${state.year}`;
     updateDueDot();
+    updateBackupReminder();
     if (state.page === "bookings") {
       renderCalendar();
       renderUpcoming();
@@ -1556,18 +1557,74 @@
   const backupJson = () =>
     JSON.stringify({ bookings: state.bookings, expenses: state.expenses, settings: state.settings, exportedAt: new Date().toISOString() }, null, 2);
 
-  $("copyBackupBtn").addEventListener("click", async () => {
-    const ok = await copyText(backupJson());
-    toast(ok ? "تم نسخ البيانات، احفظها في ملاحظة أو ملف" : "تعذّر النسخ");
-  });
+  // ---------- تذكير النسخة الاحتياطية ----------
+  const BACKUP_KEY = "djremax_last_backup";
+  const SNOOZE_KEY = "djremax_backup_snooze";
+  const DAY_MS = 86400000;
+  // بدون مزامنة نذكّر كل أسبوع، ومع المزامنة أونلاين كل شهر (احتياط إضافي)
+  const backupEveryDays = () => (cloud ? 30 : 7);
 
-  $("exportBtn").addEventListener("click", () => {
+  const readTime = (key) => {
+    try {
+      return Number(localStorage.getItem(key)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  const writeTime = (key, v) => {
+    try {
+      localStorage.setItem(key, String(v));
+    } catch {}
+  };
+
+  function sinceLabel(ts) {
+    const days = Math.floor((Date.now() - ts) / DAY_MS);
+    return days <= 0 ? "اليوم" : days === 1 ? "أمس" : days === 2 ? "قبل يومين" : days <= 10 ? `قبل ${days} أيام` : `قبل ${days} يوم`;
+  }
+
+  function markBackedUp() {
+    writeTime(BACKUP_KEY, Date.now());
+    updateBackupReminder();
+  }
+
+  function updateBackupReminder() {
+    const last = readTime(BACKUP_KEY);
+    const hasData = state.bookings.length > 0 || state.expenses.length > 0;
+    $("backupStatus").textContent = last
+      ? `آخر نسخة احتياطية: ${sinceLabel(last)} (${new Date(last).toLocaleDateString("en-CA")})`
+      : "ما أخذت نسخة احتياطية من هذا الجهاز للحين.";
+    $("backupStatus").classList.toggle("warn", hasData && (!last || Date.now() - last > backupEveryDays() * DAY_MS));
+
+    const due = hasData && (!last || Date.now() - last > backupEveryDays() * DAY_MS);
+    const snoozed = Date.now() < readTime(SNOOZE_KEY);
+    $("backupBanner").classList.toggle("hidden", !due || snoozed);
+    $("backupBannerText").textContent = last
+      ? `💾 آخر نسخة احتياطية ${sinceLabel(last)}، خذ نسخة جديدة عشان ما تضيع بياناتك`
+      : "💾 ما عندك نسخة احتياطية للحين، خذ نسخة عشان ما تضيع بياناتك";
+  }
+
+  function downloadBackup() {
     const blob = new Blob([backupJson()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `djremax-backup-${todayStr()}.json`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    markBackedUp();
+    toast("تم تنزيل النسخة الاحتياطية ✓ احفظها في الملفات");
+  }
+
+  $("copyBackupBtn").addEventListener("click", async () => {
+    const ok = await copyText(backupJson());
+    if (ok) markBackedUp();
+    toast(ok ? "تم نسخ البيانات، احفظها في ملاحظة أو ملف" : "تعذّر النسخ");
+  });
+
+  $("exportBtn").addEventListener("click", downloadBackup);
+  $("backupNowBtn").addEventListener("click", downloadBackup);
+  $("backupLaterBtn").addEventListener("click", () => {
+    writeTime(SNOOZE_KEY, Date.now() + DAY_MS); // يرجع التذكير بكرة
+    updateBackupReminder();
   });
 
   $("importFile").addEventListener("change", async (e) => {
