@@ -700,6 +700,12 @@
     return ymd(d.getFullYear(), d.getMonth(), d.getDate());
   }
 
+  // تنبيه بالدقائق من بداية الموعد (سالب = قبل)
+  function icsAlarm(title, minutes) {
+    const trigger = `${minutes < 0 ? "-" : ""}PT${Math.abs(minutes)}M`;
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, `TRIGGER:${trigger}`, "END:VALARM"];
+  }
+
   function bookingEvents(b) {
     const set = state.settings;
     const rem = remainingOf(b);
@@ -740,12 +746,19 @@
           end = icsDateTime(h + 3 >= 24 ? addDays(b.date, 1) : b.date, `${pad(t)}:${pad(m)}`);
         }
         lines.push(`DTSTART:${icsDateTime(b.date, p.from)}`, `DTEND:${end}`);
-        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-P1D", "END:VALARM");
-        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-PT3H", "END:VALARM");
+        // تنبيه الساعة 9 الصبح قبلها بيوم، وتنبيه الساعة 9 الصبح يوم الحجز
+        // (لو الحجز بدري قبل 11 الصبح، تنبيه يوم الحجز يصير قبله بساعتين)
+        const start = toMin(p.from);
+        const morning = 9 * 60;
+        // التنبيهات على أول فترة بس، عشان ما يتكرر التنبيه لو الحجز عصر وليل
+        if (i === 0) {
+          lines.push(...icsAlarm(title, -(1440 + start - morning)));
+          lines.push(...icsAlarm(title, start >= morning + 120 ? -(start - morning) : -120));
+        }
       } else {
-        // بدون وقت: حدث طول اليوم، والتنبيه الساعة 9 الصبح في اليوم اللي قبله
+        // بدون وقت: حدث طول اليوم، والتنبيه الساعة 9 الصبح قبلها بيوم ويوم الحجز
         lines.push(`DTSTART;VALUE=DATE:${icsDate(b.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(b.date, 1))}`);
-        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-PT15H", "END:VALARM");
+        lines.push(...icsAlarm(title, -15 * 60), ...icsAlarm(title, 9 * 60));
       }
       lines.push("END:VEVENT");
       return lines.filter(Boolean).map(icsFold).join("\r\n");
