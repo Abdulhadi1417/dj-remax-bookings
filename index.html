@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=10" />
+<link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
 <div class="shell">
@@ -58,6 +58,7 @@
       </div>
       <div class="card list-card" id="upcomingCard">
         <div class="card-head"><h2>الحجوزات القادمة <small class="muted">(7 أيام)</small></h2><span class="total-pill" id="upcomingCount"></span></div>
+        <button type="button" class="link-btn cal-all" id="calendarAllBtn">📆 إضافة كل الحجوزات القادمة للتقويم</button>
         <div id="upcomingList" class="bk-list"></div>
       </div>
       <div class="legend">
@@ -336,6 +337,7 @@
       <button type="button" class="action wa" id="actWhatsapp"><span>2</span> إرسال رسالة الحجز واتساب للعميل</button>
       <button type="button" class="action" id="actCopy"><span>3</span> نسخ رسالة الحجز مع الشروط وسياسة الإلغاء</button>
       <button type="button" class="action" id="actReceipt"><span>4</span> سند قبض PDF</button>
+      <button type="button" class="action" id="actCalendar"><span>5</span> إضافة الحجز لتقويم الجوال (مع تنبيهات)</button>
     </div>
   </div>
 </div>
@@ -354,6 +356,7 @@
       <button type="button" class="btn" id="infoCopy">نسخ الرسالة</button>
       <button type="button" class="btn" id="infoPay">إضافة دفعة</button>
       <button type="button" class="btn" id="infoReceipt">سند قبض</button>
+      <button type="button" class="btn" id="infoCalendar">للتقويم</button>
       <button type="button" class="btn danger" id="infoDelete">حذف</button>
     </div>
   </div>
@@ -427,6 +430,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js?v=1"></script>
 <script src="cloud.js?v=1"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

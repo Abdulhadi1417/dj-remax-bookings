@@ -507,3 +507,6 @@ tr.total-row td { font-weight: 800; background: var(--surface-2); }
 .banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .backup-status { font-weight: 700; font-size: 14px; margin: 0 0 10px; }
 .backup-status.warn { color: var(--danger); }
+
+/* ---------- إضافة للتقويم ---------- */
+.cal-all { display: block; margin: -4px 0 10px; font-size: 13px; padding: 0; }

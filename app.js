@@ -672,6 +672,125 @@
     closeModal("actionsModal");
     sendWhatsapp(activeBooking());
   });
+  // ---------- إضافة للتقويم (ملف ics) ----------
+  // التقويم في الجوال هو اللي يرسل التنبيهات، حتى والتطبيق مسكّر
+  const icsEsc = (v) => String(v ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+
+  // سطور ics لازم ما تتعدى 75 بايت، والباقي يكمل في سطر يبدأ بمسافة
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    const out = [];
+    let cur = "";
+    for (const ch of line) {
+      if (enc.encode(cur + ch).length > (out.length ? 73 : 74)) {
+        out.push(cur);
+        cur = "";
+      }
+      cur += ch;
+    }
+    out.push(cur);
+    return out.join("\r\n ");
+  }
+
+  const icsDate = (date) => date.replace(/-/g, "");
+  const icsDateTime = (date, time) => `${icsDate(date)}T${time.replace(":", "")}00`;
+  function addDays(date, n) {
+    const d = parseDate(date);
+    d.setDate(d.getDate() + n);
+    return ymd(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  function bookingEvents(b) {
+    const set = state.settings;
+    const rem = remainingOf(b);
+    const desc = [
+      b.phone && `العميل: ${b.name} — ${cleanPhone(b.phone)}`,
+      b.eventType && `المناسبة: ${b.eventType}`,
+      b.service && `الخدمة: ${b.service}`,
+      !isNoExtras(b.extras) && `الإضافات: ${b.extras}`,
+      b.package && `الباقة: ${b.package}`,
+      `القيمة: ${money(b.total)} · المدفوع: ${money(paidOf(b))}`,
+      rem > 0 ? `⚠️ المتبقي للتحصيل: ${withMethod(rem, b.remainingMethod)}` : "المتبقي: تم السداد ✓",
+      b.status !== "confirmed" && "الحالة: غير مؤكد",
+      b.notes && `ملاحظات: ${b.notes}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const title = `🎧 ${b.name}${b.eventType ? ` — ${b.eventType}` : ""}${rem > 0 ? ` (باقي ${money(rem)})` : ""}${
+      b.status !== "confirmed" ? " [غير مؤكد]" : ""
+    }`;
+    const periods = periodsOf(b).length ? periodsOf(b) : [{ name: "", from: "", to: "" }];
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+
+    return periods.map((p, i) => {
+      const lines = [
+        "BEGIN:VEVENT",
+        `UID:${b.id}-${i}@djremax`,
+        `DTSTAMP:${stamp}`,
+        `SUMMARY:${icsEsc(p.name && periods.length > 1 ? `${title} · ${p.name}` : title)}`,
+        `DESCRIPTION:${icsEsc(desc)}`,
+        b.venue ? `LOCATION:${icsEsc(b.venue)}` : "",
+      ];
+      if (p.from) {
+        // بدون منطقة زمنية: الجوال يعتبرها بتوقيته المحلي
+        let end = p.to ? icsDateTime(p.to <= p.from ? addDays(b.date, 1) : b.date, p.to) : null;
+        if (!end) {
+          const [h, m] = p.from.split(":").map(Number);
+          const t = (h + 3) % 24;
+          end = icsDateTime(h + 3 >= 24 ? addDays(b.date, 1) : b.date, `${pad(t)}:${pad(m)}`);
+        }
+        lines.push(`DTSTART:${icsDateTime(b.date, p.from)}`, `DTEND:${end}`);
+        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-P1D", "END:VALARM");
+        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-PT3H", "END:VALARM");
+      } else {
+        // بدون وقت: حدث طول اليوم، والتنبيه الساعة 9 الصبح في اليوم اللي قبله
+        lines.push(`DTSTART;VALUE=DATE:${icsDate(b.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(b.date, 1))}`);
+        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(title)}`, "TRIGGER:-PT15H", "END:VALARM");
+      }
+      lines.push("END:VEVENT");
+      return lines.filter(Boolean).map(icsFold).join("\r\n");
+    });
+  }
+
+  function downloadIcs(bookings, fileName) {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//DJ Remax//Bookings//AR",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      ...bookings.flatMap(bookingEvents),
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${fileName}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function addToCalendar(b) {
+    if (!b) return;
+    downloadIcs([b], `djremax-booking-${b.date}`);
+    toast("افتح الملف واختر «إضافة» عشان ينضاف للتقويم");
+  }
+
+  $("actCalendar").addEventListener("click", () => {
+    closeModal("actionsModal");
+    addToCalendar(activeBooking());
+  });
+  $("infoCalendar").addEventListener("click", () => addToCalendar(activeBooking()));
+  $("calendarAllBtn").addEventListener("click", () => {
+    const list = state.bookings.filter((b) => b.date >= todayStr()).sort(sortBookings);
+    if (!list.length) {
+      toast("ما فيه حجوزات قادمة");
+      return;
+    }
+    downloadIcs(list, `djremax-bookings-${todayStr()}`);
+    toast(`${list.length} حجز — افتح الملف واختر «إضافة الكل»`);
+  });
+
   $("actReceipt").addEventListener("click", () => {
     closeModal("actionsModal");
     printReceipt(activeBooking());
